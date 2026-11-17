@@ -132,3 +132,83 @@ body{font-size:16px;line-height:1.6}
 .brand{height:74px;padding:0 18px;flex:0 0 74px;min-width:0}.brand-full-logo{display:block;width:100%;max-width:198px;height:auto;max-height:62px;object-fit:contain}.login-brand-panel .brand{height:auto;min-height:0;flex:0 1 auto;padding:0;width:min(320px,100%)}.login-brand-panel .brand-full-logo{max-width:320px;max-height:none}
 
 .brand-compact-logo{display:none}@media(max-width:850px){.sidebar .brand{padding:0;justify-content:center}.sidebar .brand-full-logo{display:none}.sidebar .brand-compact-logo{display:block;width:33px;height:38px;object-fit:contain}}
+
+/* Next steps and claim guidance */
+.next-step-card{padding:18px 20px;margin:0 0 16px;display:flex;align-items:center;justify-content:space-between;gap:18px;border-left:4px solid #4267e8;background:#f9fbff}.next-step-copy{min-width:0}.next-step-label{font-size:11px;letter-spacing:.08em;font-weight:800;color:#526ac1}.next-step-card h2{font-size:16px;margin:4px 0;color:#17243b}.next-step-card p{margin:0;color:#5e6d83;line-height:1.55}.next-step-actions{display:flex;gap:8px;flex-wrap:wrap;flex-shrink:0}.attention-card{margin-bottom:14px}.attention-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:6px 18px 14px;gap:2px 18px}.attention-item{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:12px;border:0;border-bottom:1px solid #edf0f5;background:transparent;padding:13px 2px;color:#26344a;min-width:0}.attention-item:hover{color:#4267e8}.attention-item strong,.attention-item small{display:block}.attention-item small{margin-top:4px;color:#718096;line-height:1.45}.attention-arrow{color:#647bd4;font-size:18px}.claim-steps{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 24px}.claim-steps span{border-radius:999px;background:#f1f4f8;color:#718096;font-size:12px;font-weight:700;padding:6px 10px}.claim-steps .active{background:#e8efff;color:#365acb}.claim-steps .done{background:#e6f5ef;color:#16815b}.claim-explainer{margin:18px 0;background:#f5f8ff;border:1px solid #e1e9fb;border-radius:8px;padding:14px;color:#415273}.claim-explainer p{margin:5px 0 0;line-height:1.55}.claim-back{margin-top:16px}@media(max-width:700px){.next-step-card{align-items:stretch;flex-direction:column}.next-step-actions{flex-shrink:1}.attention-list{grid-template-columns:1fr}}
+
+/* Palet SERASI terinspirasi dari presentasi: merah, zaitun, dan kuning hangat. */
+:root{--navy:#303922;--navy2:#46502e;--blue:#a91922;--blue2:#fbeff0;--ink:#252b21;--muted:#697260;--line:#e8e9df;--canvas:#f7f8f2;--green:#426b35;--greenbg:#edf4e9;--amber:#8a5a0a;--amberbg:#fff4d8;--red:#a62329;--redbg:#fceced;--shadow:0 2px 10px rgba(47,57,34,.045)}
+body{color:var(--ink)}
+.sidebar,.customer-view .sidebar{background:#303922;color:#e8ebdd}
+.nav-label{color:#b6bda4}.nav-item{color:#e0e5d4}.nav-item:hover{background:#ffffff12;color:#fff}.nav-item.active,.customer-view .nav-item.active{background:#596440;color:#fff}
+.login-brand-panel{background:#303922;border-color:#303922}.login-hero h1{color:#fff}.login-hero p{color:#e0e6d6}.login-brand-panel .brand small{color:#d2dac6}
+.btn-primary,.customer-view .btn-primary,.login-form .btn-primary{background:#a91922;border-color:#a91922;color:#fff}
+.btn-primary:hover,.customer-view .btn-primary:hover,.login-form .btn-primary:hover{background:#88141c;border-color:#88141c;color:#fff}
+.btn-success{background:#426b35;border-color:#426b35;color:#fff}.btn-success:hover{background:#35572a;border-color:#35572a;color:#fff}
+.btn-danger{color:#9a1e27;border-color:#ebc6c8}
+.ticket-id,.text-button,.card-head a,.card-head button,.attention-item:hover,.attention-arrow{color:#a91922}
+.metric-icon,.customer-view .metric-icon,.activity-icon{color:#5c6c37;background:#eff3e7}.metric-value,.heading h1,.detail-id{color:#273222}
+.badge.blue{background:#eef2e5;color:#526534}.badge.green{background:#eaf4e7;color:#38652f}.badge.amber{background:#fff3d5;color:#825407}.badge.red{background:#fbe9e9;color:#a2232b}
+.avatar{background:#f8e7e8;color:#a91922}.profile-trigger .avatar{background:#f8e7e8;color:#a91922}
+.fill,.bar{background:#73854a}.bar:nth-child(2n){background:#a91922}.dot{background:#a91922}.fill.green,.dot.green{background:#5c824b}.fill.amber,.dot.amber{background:#d7a544}
+.field input:focus,.field select:focus,.field textarea:focus,.filter-select:focus,.field-search input:focus,.search input:focus,.login-form .field input:focus{border-color:#9a242b;box-shadow:0 0 0 3px rgba(169,25,34,.13)}
+.checkline input,.check-row input{accent-color:#a91922}
+.next-step-card{border-left-color:#b71e27;background:#fffaf5}.next-step-label{color:#9d2028}.next-step-card h2{color:#273222}.next-step-card p{color:#626c5b}
+.claim-steps .active{background:#fbecee;color:#9b1d26}.claim-steps .done{background:#eaf3e6;color:#426b35}.claim-explainer{background:#faf9ee;border-color:#eae5c6;color:#505637}.public-claim-summary{background:#f9faf4;border-color:#e5e9da}.claim-number{color:#92202a;background:#fff5f3;border-color:#dfb9b9}
+.calendar-day.today{background:#f5f7ec}.calendar-event.blue{border-color:#829653;background:#f0f5e9;color:#455d30}.calendar-legend .legend-dot.blue{background:#829653}
+.upload-dropzone{background:#fafbf6;border-color:#cbd2be}.upload-dropzone:hover,.upload-dropzone.is-dragover{border-color:#8b9a68;background:#f3f6e9;box-shadow:0 0 0 3px #75864b1a}.upload-icon{background:#eff3e7;color:#5c6c37}
+
+/* Halaman masuk: ilustrasi alur servis dan warna dari presentasi SERASI. */
+.login-page{max-width:1180px}
+.login-brand-panel,.login-form-wrap{min-height:650px}
+.login-brand-panel{background:#303922;border-color:#303922;padding:52px}
+.login-hero{width:100%;max-width:520px}
+.login-hero h1{max-width:420px;margin-top:25px;font-size:33px}
+.login-hero p{max-width:420px;color:#d7dece}
+.login-form-wrap{background:#fffdf7;border-color:#e9e8dd}
+.login-form .eyebrow{color:#a91922;letter-spacing:.11em}
+.login-form h2{color:#272e20}
+.login-form>p{color:#6d7568}
+.login-service-visual{margin-top:33px;border:1px solid #7c8769;border-radius:12px;background:#3a452d;overflow:hidden;color:#f6f8ee}
+.login-visual-head,.login-visual-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;font-size:10px;font-weight:800;letter-spacing:.11em}
+.login-visual-head{border-bottom:1px solid #748067;color:#e4eadb}
+.login-visual-dot{width:8px;height:8px;border-radius:50%;background:#e9ba52}
+.login-visual-body{display:grid;grid-template-columns:minmax(110px,.85fr) minmax(0,1.2fr);align-items:center;gap:17px;padding:18px 16px 19px}
+.login-device-art{min-width:0;display:flex;align-items:center;flex-direction:column;justify-content:center}
+.login-device-screen{width:min(100%,148px);height:103px;border:5px solid #e6ebdc;border-radius:8px;background:#58664a;display:grid;place-items:center;color:#f7f6e8;box-shadow:inset 0 0 0 2px #ffffff18}
+.login-device-screen svg{width:42px;height:42px;stroke-width:1.4}
+.login-device-base{display:block;width:min(110%,170px);height:8px;background:#d9e1cf;border-radius:2px 2px 7px 7px;margin-top:3px}
+.login-service-stages{display:grid;gap:11px}
+.login-service-stages>div{display:flex;align-items:flex-start;gap:9px;font-size:12px;font-weight:700;line-height:1.35;color:#f6f8ef}
+.login-service-stages small{display:block;margin-top:2px;color:#c7d2bf;font-size:10px;font-weight:500;line-height:1.35}
+.stage-num{display:grid;place-items:center;flex:0 0 25px;height:25px;border-radius:6px;background:#eef1e3;color:#49583b;font-size:10px;font-weight:800}
+.login-service-stages>div:nth-child(2) .stage-num{background:#f5ddaa;color:#6e4a10}
+.login-service-stages>div:nth-child(3) .stage-num{background:#f4d6d4;color:#8f2429}
+.login-visual-foot{border-top:1px solid #748067;color:#dce4d4;letter-spacing:.07em;font-size:9px}
+.login-visual-foot>span:first-child{display:flex;align-items:center;gap:7px}.login-visual-foot svg{width:15px;height:15px}
+.login-visual-bars{display:flex;gap:4px}.login-visual-bars i{width:16px;height:4px;border-radius:4px;background:#e1b454}.login-visual-bars i:nth-child(2){background:#d76561}.login-visual-bars i:nth-child(3){background:#b8c89a}
+.attention-arrow{display:none}
+.password-field{position:relative;display:flex;align-items:center}
+.field .password-field input{width:100%;padding-right:50px}
+.password-toggle{position:absolute;right:5px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:38px;height:38px;padding:0;border:0;border-radius:6px;background:transparent;color:#788274}
+.password-toggle:hover{background:#f1f3e9;color:#303922}
+.password-toggle:focus-visible{outline:2px solid #a91922;outline-offset:-2px}
+.password-toggle svg{width:19px;height:19px}
+.claim-progress{margin:16px 0 28px}
+.claim-progress-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;color:#697260;font-size:12px}
+.claim-progress-heading strong{color:#525e45;font-size:12px}
+.claim-flow-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;list-style:none;margin:0;padding:0}
+.claim-flow-steps li{min-width:0;display:flex;align-items:center;gap:7px;padding:9px 8px;border:1px solid #e8e9df;border-radius:7px;background:#fafbf7;color:#70796b;font-size:11px;font-weight:700;line-height:1.3}
+.claim-flow-steps li.active{border-color:#d7a8aa;background:#fcf2f1;color:#8f2028}
+.claim-flow-steps li.done{border-color:#d8e5d0;background:#eff5eb;color:#426b35}
+.claim-step-number{display:grid;place-items:center;flex:0 0 23px;width:23px;height:23px;border-radius:50%;background:#e9ede4;color:#596353;font-size:11px}
+.claim-flow-steps .active .claim-step-number{background:#a91922;color:#fff}
+.claim-flow-steps .done .claim-step-number{background:#5d7c4c;color:#fff}
+.claim-step-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:20px}
+.public-claim-form .claim-step-actions{margin-top:2px}
+.claim-review-list>div{padding-bottom:10px;border-bottom:1px solid #e8ecdf}
+.claim-review-list>div:last-child{padding-bottom:0;border-bottom:0}
+.claim-review-list span{overflow-wrap:anywhere}
+.claim-review-issue{white-space:pre-line}
+@media(max-width:850px){.login-brand-panel,.login-form-wrap{min-height:0}.login-brand-panel{padding:30px}.login-service-visual{margin-top:22px}.login-form-wrap{padding:32px 30px}}
+@media(max-width:480px){.login-brand-panel{padding:24px}.login-hero h1{font-size:24px}.login-visual-body{grid-template-columns:1fr;gap:18px}.login-device-screen{height:82px}.login-device-art{display:none}.login-service-stages{gap:9px}.login-visual-head,.login-visual-foot{padding:10px 13px}.login-visual-body{padding:14px}.login-form-wrap{padding:27px 23px}.claim-flow-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.claim-step-actions .btn{flex:1;justify-content:center}}
