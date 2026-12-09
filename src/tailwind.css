@@ -1,0 +1,20 @@
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@source "../site/app.js";
+
+@theme {
+  --color-serasi-paper: #f5f6f3;
+  --color-serasi-forest: #647d11;
+  --color-serasi-forest-deep: #4e620d;
+  --color-serasi-leaf: #647d11;
+  --color-serasi-olive: #647d11;
+  --color-serasi-mint: #f1f4e6;
+  --color-serasi-red: #d81919;
+  --color-serasi-red-dark: #b91515;
+  --color-serasi-red-soft: #fce9e7;
+  --color-serasi-ink: #292a26;
+  --color-serasi-muted: #6d7068;
+  --color-serasi-line: #dedfd8;
+}

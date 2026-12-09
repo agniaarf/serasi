@@ -1,0 +1,27 @@
+{
+  "name": "serasi",
+  "version": "1.0.0",
+  "description": "Prototipe interaktif sistem manajemen servis elektronik untuk alur kerja dari penerimaan perangkat hingga garansi. Antarmuka dan data contoh menggunakan Bahasa Indonesia, nama fiktif, Rupiah, dan format tanggal DD/MM/YYYY.",
+  "private": true,
+  "main": "site/app.js",
+  "scripts": {
+    "build:css": "tailwindcss -i ./src/tailwind.css -o ./site/tailwind.css --minify",
+    "build": "npm run build:css"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/agniaarf/serasi.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/agniaarf/serasi/issues"
+  },
+  "homepage": "https://github.com/agniaarf/serasi#readme",
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5"
+  }
+}

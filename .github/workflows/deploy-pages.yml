@@ -23,6 +23,15 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install build tools
+        run: npm ci
+      - name: Build Tailwind CSS
+        run: npm run build:css
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload site artifact
