@@ -1,41 +1,45 @@
 # SERASI — Sistem Informasi Servis dan Garansi Elektronik
 
-Prototipe interaktif sistem manajemen servis elektronik untuk alur kerja dari penerimaan perangkat hingga garansi. Antarmuka dan data contoh menggunakan Bahasa Indonesia, nama fiktif, Rupiah, dan format tanggal DD/MM/YYYY.
+Prototipe frontend untuk pengelolaan servis elektronik dari penerimaan perangkat hingga klaim garansi. Isi dan data contoh menggunakan Bahasa Indonesia, Rupiah, dan tanggal `DD/MM/YYYY`.
 
-## Coba prototipe
+## Buka prototipe
 
-Buka prototipe: **https://agniaarf.github.io/serasi/**
+Versi GitHub Pages: <https://agniaarf.github.io/serasi/>
 
-Pilih akun sesuai peran di halaman masuk, lalu tekan **Masuk**. Kata sandi semua akun adalah `serasi2026`. Untuk berganti peran, tekan **Keluar** lalu masuk dengan akun lain. Perubahan disimpan di local storage browser masing-masing, jadi perubahan dari satu orang tidak tersinkron ke pengguna lain.
+Akun internal memakai kata sandi `serasi2026`:
 
-## Alur utama
+| Peran | Email |
+|---|---|
+| Super Admin | `ayu@serasi.id` |
+| Admin | `maya@serasi.id` |
+| Teknisi | `rizky@serasi.id` |
+| QC | `nadia@serasi.id` |
+| Pemilik | `bima@serasi.id` |
 
-1. Pelanggan dapat mendaftarkan perangkat miliknya dari menu **Perangkat Saya** tanpa membuat tiket servis.
-2. Admin menerima perangkat, mencatat keluhan, kondisi, dan membuat tiket.
-3. Teknisi memeriksa perangkat, mengisi diagnosis, dan menyusun kebutuhan perbaikan.
-3. Admin menerbitkan estimasi; pelanggan menyetujui atau menolak.
-4. Teknisi hanya dapat memulai perbaikan normal setelah estimasi disetujui.
-5. QC menguji hasil. Jika gagal, tiket kembali ke teknisi; jika lolos, perangkat siap ditagihkan.
-6. Admin mencatat pembayaran dan melakukan serah terima setelah QC lolos serta tagihan lunas.
-7. Serah terima menghasilkan bukti dan garansi. Klaim garansi ditinjau staf dan dapat membuat tiket terkait.
+Pelanggan tidak memiliki akun internal. Mereka membuka ringkasan servis terbatas dan mengajukan klaim garansi melalui QR pada invoice. Data perubahan disimpan di local storage browser masing-masing, bukan disinkronkan antar pengguna.
 
-## Dokumen proyek
+## Alur layanan
 
-- [Dokumentasi Proyek Lengkap](outputs/Dokumentasi-Lengkap-Proyek-SERASI.md)
-- [PRD](outputs/PRD-SERASI.md)
-- [ERD Chen dengan atribut oval](outputs/ERD-Chen-SERASI.md)
-- [LRS (Logical Record Structure)](outputs/LRS-SERASI.md)
-- [Rancangan ERD 12 tabel](outputs/Rancangan-Basis-Data-SERASI.md)
-- [Skema MySQL](outputs/Skema-MySQL-SERASI.sql)
+1. Pelanggan konsultasi dan menyepakati layanan awal secara lisan.
+2. Admin mencari pelanggan terlebih dahulu, lalu mencatat perangkat, kondisi, keluhan, foto, dan tiket.
+3. Teknisi mendiagnosis perangkat serta mencatat rekomendasi, estimasi biaya, durasi, dan komponen.
+4. Admin mencatat estimasi. Jika komponen tersedia, pekerjaan dapat dimulai; jika belum, tiket menunggu komponen dan Admin mencatat penerimaan stok.
+5. Teknisi mencatat tindakan dan mengirim pekerjaan ke QC. QC dapat meluluskan atau mengembalikan pekerjaan dengan alasan.
+6. Setelah QC lolos, Admin mencatat pembayaran dan melakukan serah terima setelah tagihan lunas. Garansi dibuat saat serah terima.
+7. Pelanggan mengajukan klaim melalui QR invoice. Admin meninjau klaim; pengecualian bisnis masuk ke Pemilik untuk diputuskan.
+
+Super Admin mengelola akun, konfigurasi, data master, checklist QC, branding, dan audit. Menu dan halaman dibatasi berdasarkan role; Super Admin memiliki akses ke seluruh modul.
+
+## Dokumen rancangan
+
+Lihat [Paket Draf Final SERASI](outputs/Draft-Final-SERASI/README.md) untuk tujuan, batas peran, alur, UML, ERD Mermaid relasional, dan LRS.
 
 ## Menjalankan secara lokal
 
-Buka `site/index.html` di browser. Tidak membutuhkan backend atau proses build.
+Dari root repository, jalankan `npm install` satu kali lalu `npm run build`. Buka `site/index.html` di browser. Prototipe tidak membutuhkan backend atau payment gateway.
 
-## Isi repository
+## Struktur
 
-- `site/` — berkas statis yang dipublikasikan lewat GitHub Pages.
-- `outputs/` — rancangan ERD dan skema MySQL untuk tahap pengembangan berikutnya.
-- `.github/workflows/deploy-pages.yml` — workflow untuk menerbitkan situs saat ada perubahan di branch `main`.
-
-Pekerjaan ulang setelah QC gagal tercatat sebagai percobaan baru. Rancangan database memiliki 12 tabel inti, termasuk `pekerjaan_perbaikan`. Prototipe ini memakai data lokal untuk keperluan akademik dan belum terhubung ke basis data atau payment gateway.
+- `site/` berisi frontend statis yang diterbitkan melalui GitHub Pages.
+- `outputs/Draft-Final-SERASI/` berisi dokumen rancangan final.
+- `.github/workflows/deploy-pages.yml` membangun Tailwind dan menerbitkan folder `site/` saat perubahan masuk ke `main`.
