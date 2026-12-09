@@ -1,72 +1,80 @@
-/* Role-specific SERASI workflow guide. Kept separate so each operational lane is easy to maintain. */
+/* Workflow map aligned to the approved SERASI operating model. */
 function roleFlowPage(){
-  const tickets=S.tickets||[],claims=S.claims||[];
-  const customerTickets=tickets.filter(t=>role!=='Customer'||t.customer==='Andi Pratama');
-  const assigned=tickets.filter(t=>t.tech===USERS.Technician);
-  const count=(rows,predicate)=>rows.filter(predicate).length;
-  const c={
-    intake:count(tickets,t=>t.status==='Received'),
-    diagnosis:count(assigned,t=>['Received','Under Inspection','QC Failed'].includes(t.status)),
-    estimate:count(tickets,t=>t.status==='Awaiting Estimate'),
-    approval:count(customerTickets,t=>t.status==='Awaiting Customer Approval'),
-    repair:count(assigned,t=>['Awaiting Parts','In Repair','QC Failed'].includes(t.status)),
-    qc:count(tickets,t=>t.status==='Awaiting QC'),
-    ready:count(customerTickets,t=>t.status==='Ready for Collection'),
-    claims:count(claims,x=>role!=='Customer'||x.customer==='Andi Pratama'),
-    warranty:count(customerTickets,t=>!!t.warranty)
-  };
+  const tickets=S.tickets||[],claims=S.claims||[],assigned=tickets.filter(t=>t.tech===USERS.Technician);
+  const count=(rows,p)=>rows.filter(p).length;
   const process=[
-    {n:'Penerimaan',who:'Admin',role:'Admin',state:'Received',num:c.intake},
-    {n:'Diagnosis',who:'Teknisi',role:'Technician',state:'Under Inspection',num:c.diagnosis},
-    {n:'Estimasi',who:'Admin',role:'Admin',state:'Awaiting Estimate',num:c.estimate},
-    {n:'Persetujuan',who:'Pelanggan',role:'Customer',state:'Awaiting Customer Approval',num:c.approval},
-    {n:'Perbaikan',who:'Teknisi',role:'Technician',state:'In Repair',num:c.repair},
-    {n:'Pemeriksaan QC',who:'QC',role:'QC',state:'Awaiting QC',num:c.qc},
-    {n:'Pembayaran & serah terima',who:'Admin + Pelanggan',role:'Admin',state:'Ready for Collection',num:c.ready},
-    {n:'Garansi',who:'Pelanggan + Admin',role:'Customer',state:'Klaim garansi',num:c.claims}
+    {n:'Konsultasi',who:'Pelanggan + Admin',desc:'Lisan di loket; belum menjadi data sistem.'},
+    {n:'Diterima',who:'Admin',desc:'Cari pelanggan, cek perangkat, lalu buat tiket.'},
+    {n:'Diagnosis',who:'Teknisi',desc:'Temuan, tindakan, komponen, biaya, dan durasi.'},
+    {n:'Estimasi',who:'Admin',desc:'Terbitkan rincian dan target berdasarkan diagnosis/stok.'},
+    {n:'Komponen',who:'Admin + Teknisi',desc:'Catat stok, reservasi, atau pengadaan dan ETA.'},
+    {n:'Servis',who:'Teknisi',desc:'Catat pekerjaan dan komponen yang benar-benar dipakai.'},
+    {n:'QC',who:'QC',desc:'Checklist sesuai kategori; gagal kembali ke teknisi.'},
+    {n:'Tagihan',who:'Admin',desc:'Catat pembayaran dan siapkan bukti transaksi.'},
+    {n:'Selesai',who:'Admin + Pelanggan',desc:'Serah terima, bukti penerimaan, dan garansi aktif.'},
+    {n:'Klaim',who:'Pelanggan + Admin',desc:'QR invoice membuka pengajuan tanpa akun pelanggan.'}
   ];
   const actions={
+    SuperAdmin:[
+      ['Kelola akses dan konfigurasi','Atur akun, hak akses, template QC, data master, branding, serta audit. Perubahan sistem dicatat.',0,'Pengguna & Akses','Kelola pengguna'],
+      ['Pantau integritas sistem','Tinjau aktivitas penting dan perubahan konfigurasi tanpa menghapus jejak operasional.',(S.auditLog||[]).length,'Audit Sistem','Buka audit'],
+      ['Buka ruang operasional','Super Admin dapat masuk ke modul operasional; perubahan tercatat atas akun yang sedang aktif.',tickets.length,'Dashboard','Buka dashboard']
+    ],
     Admin:[
-      ['Terima perangkat dan buat tiket','Catat pelanggan, kondisi perangkat, keluhan, target, serta teknisi yang ditugaskan.',c.intake,'New Intake','Buka formulir penerimaan'],
-      ['Tinjau diagnosis dan terbitkan estimasi','Pastikan temuan teknisi dan rincian biaya lengkap sebelum dikirim ke pelanggan.',c.estimate,'Repair Estimates','Tinjau estimasi'],
-      ['Pantau keputusan estimasi pelanggan','Pastikan persetujuan tercatat sebelum pekerjaan normal dimulai; estimasi yang ditolak tidak boleh masuk antrean perbaikan.',c.approval,'Repair Estimates','Lihat keputusan estimasi'],
-      ['Catat pembayaran dan serah terima','Pembayaran dicatat sesuai estimasi; serah terima aktif setelah QC lolos dan tagihan lunas.',c.ready,'Device Handover','Buka antrean serah terima'],
-      ['Tinjau klaim garansi','Periksa bukti dan riwayat servis, lalu simpan keputusan beserta alasan.',count(claims,x=>['Submitted','Under Review'].includes(x.status)),'Warranty Claims','Tinjau klaim']
+      ['Cari atau daftarkan pelanggan','Cari nomor HP/nama lebih dulu. Jika belum ada, buat data pelanggan saat penerimaan perangkat.',tickets.filter(t=>t.status==='Received').length,'New Intake','Terima perangkat'],
+      ['Tinjau diagnosis dan catat estimasi','Terbitkan biaya dan target servis berdasarkan diagnosis, ketersediaan komponen, serta ETA pemasok.',count(tickets,t=>t.status==='Awaiting Estimate'),'Repair Estimates','Tinjau estimasi'],
+      ['Catat pembayaran dan serah terima','Pembayaran harus sesuai nilai estimasi tercatat. Serah terima hanya setelah QC lolos dan lunas.',count(tickets,t=>t.status==='Ready for Collection'),'Device Handover','Buka serah terima'],
+      ['Verifikasi klaim garansi','Cek tiket asal, tanggal kejadian, cakupan, dan bukti. Kelayakan sistem bukan keputusan final petugas.',count(claims,c=>['Submitted','Under Review'].includes(c.status)),'Warranty Claims','Tinjau klaim']
     ],
     Technician:[
-      ['Periksa perangkat dan catat diagnosis','Dokumentasikan temuan, penyebab, rekomendasi, suku cadang, dan biaya sebelum estimasi dibuat.',c.diagnosis,'Diagnosis','Buka antrean diagnosis'],
-      ['Mulai pekerjaan setelah disetujui','Perbaikan normal hanya dapat dimulai setelah pelanggan menyetujui estimasi.',count(assigned,t=>t.status==='Awaiting Parts'),'My Repair Jobs','Lihat pekerjaan saya'],
-      ['Catat tindakan dan suku cadang','Simpan catatan kerja per siklus agar QC dan riwayat tiket dapat ditelusuri.',count(assigned,t=>t.status==='In Repair'),'Repair Activities','Buka ruang kerja perbaikan'],
-      ['Kirim ke QC atau tindak lanjuti kegagalan','QC gagal mengembalikan tiket ke teknisi dengan alasan yang harus diperbaiki.',count(assigned,t=>t.status==='QC Failed'),'My Repair Jobs','Lihat tiket yang dikembalikan']
+      ['Periksa perangkat dan diagnosis','Gunakan checklist kategori, temuan, foto bukti, kebutuhan komponen, biaya, dan durasi.',count(assigned,t=>['Received','Under Inspection'].includes(t.status)),'Diagnosis','Buka diagnosis'],
+      ['Kerjakan tiket yang ditugaskan','Mulai setelah estimasi dibuat dan rencana komponen jelas. Catat aktivitas, part aktual, dan catatan kerja.',count(assigned,t=>['Awaiting Parts','QC Failed','In Repair'].includes(t.status)),'My Repair Jobs','Buka pekerjaan saya'],
+      ['Tindak lanjuti hasil QC','QC gagal mengembalikan pekerjaan dengan alasan; lakukan perbaikan ulang dan kirim QC kembali.',count(assigned,t=>t.status==='QC Failed'),'Repair Activities','Lihat pekerjaan ulang']
     ],
     QC:[
-      ['Periksa hasil pekerjaan teknisi','Cocokkan keluhan awal, diagnosis, suku cadang, fungsi perangkat, kondisi fisik, dan aksesori.',c.qc,'Inspection Details','Periksa antrean QC'],
-      ['Loloskan atau kembalikan perbaikan','QC lolos membuka tahap pembayaran; QC gagal wajib memiliki alasan dan mengembalikan tiket ke teknisi.',count(tickets,t=>!!t.qc),'QC History','Buka riwayat pemeriksaan']
+      ['Periksa hasil servis','Checklist menyesuaikan jenis perangkat; bukti dan catatan akhir wajib untuk keputusan yang bisa ditelusuri.',count(tickets,t=>t.status==='Awaiting QC'),'Inspection Details','Buka antrean QC'],
+      ['Luluskan atau kembalikan','QC gagal wajib disertai alasan dan tiket kembali kepada teknisi. QC lolos membuka pembayaran/serah terima.',count(tickets,t=>!!t.qc),'QC History','Lihat riwayat QC']
     ],
     Owner:[
-      ['Pantau kondisi operasional','Lihat tiket aktif, keterlambatan, antrean persetujuan, QC, dan perangkat siap diserahkan.',count(tickets,t=>!['Completed','Cancelled'].includes(t.status)),'Overview','Buka ringkasan bisnis'],
-      ['Analisis volume dan jenis servis','Gunakan periode laporan yang sama untuk membandingkan tren tiket dan status.',tickets.length,'Service Analytics','Buka analitik servis'],
-      ['Tinjau penerimaan dan sisa tagihan','Pembayaran dikelompokkan berdasarkan tanggal transaksi, bukan tanggal tiket dibuat.',count(tickets,t=>t.paymentStatus==='Paid'||t.paymentStatus==='Partially Paid'),'Revenue Reports','Buka laporan pendapatan'],
-      ['Evaluasi beban dan durasi teknisi','Bandingkan tiket aktif, penyelesaian, dan rata-rata durasi per teknisi.',assigned.length,'Technician Performance','Buka kinerja teknisi']
-    ],
-    Customer:[
-      ['Lacak tiket dan perkembangan servis','Pelanggan melihat status, target selesai, aktivitas terbaru, dan hasil QC yang boleh dibagikan.',customerTickets.length,'Track Repair','Lacak tiket saya'],
-      ['Tinjau estimasi sebelum perbaikan','Setujui atau tolak rincian biaya; teknisi belum boleh memulai pekerjaan normal sebelum keputusan.',c.approval,'Track Repair','Tinjau estimasi'],
-      ['Periksa tagihan dan kesiapan pengambilan','Lihat invoice, pembayaran tercatat, hasil QC, lalu konfirmasi penerimaan perangkat.',count(customerTickets,t=>t.decision==='Approved'),'Invoices','Buka tagihan saya'],
-      ['Ajukan dan lacak klaim garansi','Masukkan nomor tiket/garansi dan nomor HP, jelaskan keluhan, lampirkan bukti, lalu pantau keputusan petugas.',c.warranty+c.claims,'Warranty','Buka layanan garansi']
+      ['Pantau kesehatan operasional','Lihat volume, keterlambatan, umur antrean, pendapatan berdasarkan tanggal transaksi, serta garansi.',tickets.length,'Overview','Buka ringkasan'],
+      ['Setujui pengecualian bisnis','Tinjau diskon besar, refund, pembelian darurat, koreksi stok, atau goodwill. Pemohon tidak dapat menyetujui permintaannya sendiri.',count(S.approvals||[],a=>a.status==='Pending'),'Persetujuan Pemilik','Tinjau persetujuan'],
+      ['Evaluasi kapasitas tim','Bandingkan beban, penyelesaian, QC ulang, dan durasi tiap teknisi dalam periode terpilih.',assigned.length,'Technician Performance','Lihat kinerja']
     ]
   };
-  const steps=actions[role]||[];
-  const processHtml=process.map((p,i)=>`<article class="flow-node ${p.role===role||role==='Owner'?'is-mine':''}"><span class="flow-node-index">${String(i+1).padStart(2,'0')}</span><strong>${p.n}</strong><small>${p.who}</small><span class="flow-node-count">${p.num} kasus</span></article>`).join('');
-  const actionHtml=steps.map((s,i)=>`<article class="flow-action"><div class="flow-action-top"><span class="flow-step-index">${String(i+1).padStart(2,'0')}</span><span class="badge ${s[2]?'blue':'gray'}">${s[2]} kasus</span></div><h2>${s[0]}</h2><p>${s[1]}</p><button class="btn btn-primary" data-page="${s[3]}">${s[4]} ${ic('arrow')}</button></article>`).join('');
-  const note=role==='Owner'?'Pemilik memantau dan mengevaluasi; perubahan status operasional tetap dilakukan oleh Admin, Teknisi, QC, atau Pelanggan yang berwenang.':role==='Customer'?'Pelanggan hanya melihat data miliknya. Keputusan teknis dan keputusan akhir klaim tetap ditangani petugas.':'Setiap langkah mengalir ke role berikutnya. Status tiket, pembayaran, dan klaim garansi dicatat terpisah.';
-  return `${heading('Alur Peran',`Tanggung jawab ${role} dalam proses servis dan garansi SERASI.`)}
-    <section class="card flow-overview"><div class="flow-overview-heading"><div><span class="eyebrow">SATU PROSES · LIMA PERAN</span><h2>Dari perangkat diterima sampai layanan garansi</h2><p>${note}</p></div><span class="badge blue">Sudut pandang: ${role}</span></div><div class="flow-chain">${processHtml}</div><div class="flow-footer"><span>${ic('activity')} Pemilik memantau seluruh tahap melalui laporan operasional.</span><span>Pembayaran · progres servis · klaim garansi memiliki status masing-masing.</span></div></section>
-    <div class="flow-section-heading"><div><h2>Yang dilakukan ${role}</h2><p>Pilih langkah untuk membuka antrean atau halaman kerja terkait.</p></div></div>
-    <section class="flow-actions-grid">${actionHtml}</section>`;
+  const roleLabels={SuperAdmin:'Super Admin',Admin:'Admin Operasional',Technician:'Teknisi',QC:'Quality Control',Owner:'Pemilik'};
+  const mine=role==='Owner'?['Overview','Persetujuan Pemilik']:role==='SuperAdmin'?['Super Admin']:role==='Admin'?['Admin']:role==='Technician'?['Teknisi']:['QC'];
+  const processHtml=process.map((p,i)=>`<article class="flow-node ${i===0?'is-external':''}"><span class="flow-node-index">${String(i+1).padStart(2,'0')}</span><strong>${p.n}</strong><small>${p.who}</small><span class="flow-node-count">${p.desc}</span></article>`).join('');
+  const actionHtml=(actions[role]||[]).map((s,i)=>`<article class="flow-action"><div class="flow-action-top"><span class="flow-step-index">${String(i+1).padStart(2,'0')}</span><span class="badge ${s[2]?'blue':'gray'}">${s[2]} data</span></div><h2>${s[0]}</h2><p>${s[1]}</p><button class="btn btn-primary" data-page="${s[3]}">${s[4]}</button></article>`).join('');
+  const note=role==='SuperAdmin'?'Akses sistem bersifat menyeluruh, tetapi keputusan bisnis tetap memakai alur persetujuan Pemilik dan seluruh override meninggalkan audit.':role==='Owner'?'Pemilik fokus pada pemantauan dan persetujuan pengecualian bisnis; bukan pelaksana servis sehari-hari.':'Konsultasi awal berlangsung lisan di luar sistem. Tiket baru dibuat Admin setelah pelanggan menyepakati layanan awal.';
+  return `${heading('Alur Layanan',`Tanggung jawab ${roleLabels[role]||role} dalam layanan servis dan garansi.`)}
+    <section class="card flow-overview"><div class="flow-overview-heading"><div><span class="eyebrow">SATU ALUR · LIMA PERAN INTERNAL</span><h2>Dari konsultasi sampai klaim garansi</h2><p>${note}</p></div><span class="badge blue">${roleLabels[role]||role}</span></div><div class="flow-chain">${processHtml}</div><div class="flow-footer"><span>${ic('activity')} Perubahan status, aktivitas, stok, pembayaran, dan klaim tersimpan pada rekam jejak.</span><span>Pelanggan mengakses ringkasan terbatas lewat QR invoice.</span></div></section>
+    <div class="flow-section-heading"><div><h2>Tugas yang dapat dilakukan</h2><p>Pilih tindakan untuk masuk ke antrean atau ruang kerja terkait.</p></div></div><section class="flow-actions-grid">${actionHtml}</section>`;
 }
-
-for(const r of ['Admin','Technician','QC','Owner','Customer'])NAV[r].push(['ALUR LAYANAN',[['Alur Peran','activity']]]);
+for(const r of ['SuperAdmin','Admin','Technician','QC','Owner'])if(NAV[r])NAV[r].push(['ALUR LAYANAN',[['Alur Layanan','activity']]]);
 const serasiOriginalRenderPage=renderPage;
-renderPage=function(){return page==='Alur Peran'?roleFlowPage():serasiOriginalRenderPage()};
-if(logged)render();
+renderPage=function(){return page==='Alur Layanan'?roleFlowPage():serasiOriginalRenderPage()};function serasiInvoiceNumber(ticket){return `INV-${ticket.id.replace(/^SER-/,'')}`}
+function serasiFindClaimReference(reference){
+  const ref=String(reference||'').trim().toUpperCase();
+  const ticketId=ref.startsWith('INV-')?`SER-${ref.slice(4)}`:ref;
+  const claim=S.claims.find(c=>String(c.id).toUpperCase()===ref);
+  const ticket=claim?S.tickets.find(t=>t.id===claim.ticket):S.tickets.find(t=>t.id.toUpperCase()===ticketId||t.warranty?.id?.toUpperCase()===ref);
+  return {claim,ticket};
+}
+invoiceView=function(t){
+  const claimUrl=`${window.location?.origin||'https://agniaarf.github.io'}${window.location?.pathname||'/serasi/'}?claim=1`;
+  const warrantyBlock=t.warranty?`<section class="invoice-claim"><img src="assets/qr-klaim.svg" alt="QR untuk membuka formulir klaim garansi SERASI"><div><span class="eyebrow">LAYANAN SETELAH SERVIS</span><h3>Ajukan klaim garansi</h3><p>Pindai QR, masukkan nomor invoice ini dan nomor HP yang tercatat. Petugas akan memeriksa bukti serta riwayat servis.</p><strong>${serasiInvoiceNumber(t)}</strong><small>Garansi ${esc(t.warranty.id)} · berlaku sampai ${date(t.warranty.end)}</small><a class="btn btn-primary" href="${esc(claimUrl)}" target="_blank" rel="noopener">Buka formulir klaim</a></div></section>`:`<section class="invoice-claim invoice-claim-pending"><div class="invoice-claim-mark">${ic('shield')}</div><div><h3>Informasi garansi</h3><p>QR klaim akan tersedia setelah perangkat lolos QC, pembayaran lunas, dan serah terima dikonfirmasi.</p></div></section>`;
+  return `<div class="invoice"><div class="invoice-head"><div><div class="invoice-logo">SERASI</div><div class="sub-cell">Servis · Garansi · Elektronik</div></div><div style="text-align:right"><h2>TAGIHAN</h2><div class="sub-cell">${serasiInvoiceNumber(t)} · ${date(t.received)}</div></div></div><div class="kv-grid invoice-meta"><div><div class="kv-label">Ditagihkan kepada</div><div class="kv-value">${esc(t.customer)}<br>${esc(t.phone)}<br>${esc(t.email)}</div></div><div><div class="kv-label">Tiket servis</div><div class="kv-value">${t.id}<br>${esc(t.brand)} ${esc(t.model)} · ${esc(t.serial)}</div></div></div><div class="invoice-lines"><div class="mini-stat"><span>Biaya jasa · ${esc(t.recommendation||'Pekerjaan servis')}</span><strong>${money(t.labor)}</strong></div>${(t.parts||[]).map(p=>`<div class="mini-stat"><span>${esc(p.name)} × ${p.qty}</span><strong>${money(p.qty*p.price)}</strong></div>`).join('')}</div><div class="mini-stat invoice-total-line"><strong>Total estimasi</strong><strong>${money(t.estimate)}</strong></div><div class="invoice-total"><span>Sudah dibayar: <strong>${money(t.payment)}</strong></span><span>Sisa tagihan: <strong>${money(Math.max(0,t.estimate-t.payment))}</strong></span></div><div class="alert">Biaya akhir mengikuti rincian estimasi pada tiket servis. Status pembayaran: ${translateText(t.paymentStatus)}.</div>${warrantyBlock}<div class="actions invoice-actions"><button class="btn" data-action="print">Cetak tagihan</button>${role==='Admin'?btn('Catat pembayaran','go-payment','btn-primary',`data-ticket-id="${t.id}"`):''}</div></div>`;
+};
+const serasiOriginalClaimPage=publicClaimPage;
+publicClaimPage=function(){return serasiOriginalClaimPage().replace('Nomor garansi atau nomor klaim *','Nomor invoice, tiket, garansi, atau klaim *').replace('Contoh: WR-2026-005','Contoh: INV-2026-005 atau WR-2026-005').replace('Gunakan nomor garansi atau klaim dan nomor HP yang tercatat untuk melanjutkan.','Masukkan nomor invoice, tiket, garansi, atau klaim serta nomor HP yang tercatat.')};
+function serasiClaimReferenceCapture(event){
+  const form=event.target;if(form?.id!=='public-claim-lookup')return;
+  const input=form.elements?.reference;if(!input)return;
+  const ref=input.value.trim().toUpperCase(),resolved=serasiFindClaimReference(ref);
+  if(!resolved.ticket&&!resolved.claim)return;
+  if(resolved.ticket&&!resolved.claim&&!resolved.ticket.warranty){event.preventDefault();event.stopImmediatePropagation();notify('Garansi belum aktif. Pengajuan klaim tersedia setelah serah terima perangkat.');return}
+  input.value=resolved.claim?resolved.claim.id:resolved.ticket.warranty.id;
+}
+document.addEventListener('submit',serasiClaimReferenceCapture,true);
+if(new URLSearchParams(window.location?.search||'').get('claim')==='1'){logged=false;publicClaimView=true;publicClaimStage='lookup';publicClaimTarget=null;publicClaimReceipt=null}
+if(logged||publicClaimView)render();
