@@ -113,11 +113,7 @@ Object.assign(IDIOM,{
 });
 const serasiOriginalPill=pill;
 pill=function(s){const labels={'Received':'Diterima','Under Inspection':'Inspeksi','Awaiting Estimate':'Estimasi','Awaiting Customer Approval':'Estimasi','Estimate Rejected':'Ditolak','Awaiting Parts':'Komponen','Ready for Repair':'Siap','In Repair':'Servis','Awaiting QC':'QC','QC Failed':'Ulang','Ready for Collection':'Siap','Completed':'Selesai','Cancelled':'Batal','Pending':'Menunggu','Approved':'Disetujui','Rejected':'Ditolak','Submitted':'Diajukan','Under Review':'Ditinjau','In Progress':'Proses','Resolved':'Tuntas'};return `<span class="badge ${s==='Ready for Repair'?'blue':statusClass(s)}">${esc(labels[s]||translateText(s))}</span>`};
-for(const t of S.tickets||[]){
- if(t.status==='Awaiting Customer Approval')t.status=t.estimate?((t.parts||[]).length?'Awaiting Parts':'Ready for Repair'):'Awaiting Estimate';
- if(t.decision){delete t.decision;delete t.decisionDate;delete t.decisionReason}
- for(const a of t.activities||[])if(/estimate approved|customer approved|estimate rejected|customer rejected/i.test(a[1]||''))a[1]='Kesepakatan awal servis dicatat setelah konsultasi lisan';
-}
+// Preserve explicit customer approval state and audit history across app startup.
 const serasiOriginalIntake=intakePage;
 intakePage=function(){
  const people=[...new Map((S.tickets||[]).map(t=>[t.customer,{name:t.customer,phone:t.phone,email:t.email}])).values()];
