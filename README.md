@@ -1,6 +1,6 @@
 # SERASI — Sistem Informasi Servis dan Garansi Elektronik
 
-Prototipe frontend untuk pengelolaan servis elektronik dari penerimaan perangkat hingga klaim garansi. Isi dan data contoh menggunakan Bahasa Indonesia, Rupiah, dan tanggal `DD/MM/YYYY`.
+Prototipe frontend untuk pengelolaan servis elektronik dari penerimaan hingga klaim garansi. Rancangan alur SERASI mencakup master servis, persetujuan estimasi pelanggan, persediaan/ETA, perbaikan, QC, pembayaran, handover, dan klaim. UI menyimpan data simulasi pada `localStorage`; bukan sistem backend produksi.
 
 ## Buka prototipe
 
@@ -16,23 +16,23 @@ Akun internal memakai kata sandi `serasi2026`:
 | QC | `nadia@serasi.id` |
 | Pemilik | `bima@serasi.id` |
 
-Pelanggan tidak memiliki akun internal. Mereka membuka ringkasan servis terbatas dan mengajukan klaim garansi melalui QR pada invoice. Data perubahan disimpan di local storage browser masing-masing, bukan disinkronkan antar pengguna.
+Pelanggan tidak memiliki akun internal. Prototype menampilkan portal estimasi dan klaim berbasis referensi tiket/invoice serta nomor HP. Portal ini hanya demonstrasi lokal dan belum memverifikasi identitas secara aman. Data perubahan tersimpan pada browser masing-masing, bukan disinkronkan.
 
 ## Alur layanan
 
 1. Pelanggan konsultasi dan menyepakati layanan awal secara lisan.
 2. Admin mencari pelanggan terlebih dahulu, lalu mencatat perangkat, kondisi, keluhan, foto, dan tiket.
-3. Teknisi mendiagnosis perangkat serta mencatat rekomendasi, estimasi biaya, durasi, dan komponen.
-4. Admin mencatat estimasi. Jika komponen tersedia, pekerjaan dapat dimulai; jika belum, tiket menunggu komponen dan Admin mencatat penerimaan stok.
+3. Teknisi mendiagnosis perangkat dan memilih layanan/komponen dari master.
+4. Admin menerbitkan estimasi. Pelanggan meninjau dan menyetujui/menolak sebelum teknisi mulai; stok hanya direservasi setelah persetujuan. Jika kurang, tiket menunggu penerimaan komponen dan ETA berubah.
 5. Teknisi mencatat tindakan dan mengirim pekerjaan ke QC. QC dapat meluluskan atau mengembalikan pekerjaan dengan alasan.
 6. Setelah QC lolos, Admin mencatat pembayaran dan melakukan serah terima setelah tagihan lunas. Garansi dibuat saat serah terima.
-7. Pelanggan mengajukan klaim melalui QR invoice. Admin meninjau klaim; pengecualian bisnis masuk ke Pemilik untuk diputuskan.
+7. Pelanggan mengajukan klaim lewat QR invoice. Admin meninjau klaim; pengecualian bisnis masuk ke Pemilik untuk diputuskan. Draf pesan dapat disalin, sedangkan pengiriman lewat tawk.to belum otomatis.
 
 Super Admin mengelola akun, konfigurasi, data master, checklist QC, branding, dan audit. Menu dan halaman dibatasi berdasarkan role; Super Admin memiliki akses ke seluruh modul.
 
 ## Dokumen rancangan
 
-Lihat [Paket Draf Final SERASI](outputs/Draft-Final-SERASI/README.md) untuk tujuan, batas peran, alur, UML, ERD Mermaid relasional, dan LRS.
+Lihat [Rancangan End-to-End SERASI](outputs/Draft-Final-SERASI/README.md) untuk matriks RACI, aturan bisnis, UML, ERD relasional, dan LRS versi 2.0. Dokumen tersebut adalah target model; backend MySQL belum terhubung.
 
 ## Menjalankan secara lokal
 

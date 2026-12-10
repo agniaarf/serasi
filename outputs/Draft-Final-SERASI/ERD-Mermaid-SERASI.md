@@ -1,6 +1,6 @@
-# ERD Relasional SERASI (Mermaid)
+# ERD Relasional SERASI End-to-End (Mermaid)
 
-Diagram ini memakai sintaks `erDiagram` Mermaid yang didukung oleh preview Markdown GitHub. Ini ERD relasional/Crow’s Foot, bukan Chen: entitas ditulis sebagai tabel, atribut ditampilkan dengan tipe data dan penanda PK/FK/UK, serta relasi memakai kardinalitas Mermaid. Label relasi menjelaskan 1:1 atau 1:N. Hubungan konseptual Peran–Hak Akses adalah N:M dan direalisasikan oleh tabel penghubung `peran_hak_akses` sebagai dua relasi 1:N.
+Versi 2.0 menyelaraskan master servis, persetujuan estimasi pelanggan, reservasi/mutasi stok, QC, pembayaran, serah terima, dan garansi. Ini model target backend, bukan skema yang saat ini dipakai aplikasi: prototype masih menyimpan data di `localStorage`. Relasi konseptual Peran–Hak Akses adalah N:M dan direalisasikan tabel penghubung.
 
 ```mermaid
 erDiagram
@@ -10,8 +10,12 @@ peran ||--o{ pengguna : "1:N menetapkan role"
 pengguna ||--o{ pengaturan_sistem : "1:N memperbarui konfigurasi"
 pelanggan ||--o{ perangkat : "1:N memiliki perangkat"
 kategori_perangkat ||--o{ perangkat : "1:N mengategorikan"
+kategori_perangkat o|--o{ jenis_servis : "1:N menjadi kategori acuan"
+template_qc o|--o{ jenis_servis : "1:N menjadi checklist default"
+suku_cadang o|--o{ jenis_servis : "1:N menjadi komponen saran"
 pelanggan ||--o{ tiket_servis : "1:N memiliki tiket"
 perangkat ||--o{ tiket_servis : "1:N diservis melalui tiket"
+jenis_servis o|--o{ tiket_servis : "1:N dipilih pada intake"
 pengguna o|--o{ tiket_servis : "1:N ditugaskan sebagai teknisi"
 pengguna ||--o{ tiket_servis : "1:N menerima perangkat"
 klaim_garansi o|--o| tiket_servis : "1:1 menghasilkan tiket garansi"
@@ -38,6 +42,9 @@ pekerjaan_perbaikan ||--o{ pemakaian_suku_cadang : "1:N mencatat pemakaian"
 suku_cadang ||--o{ pemakaian_suku_cadang : "1:N digunakan pada pekerjaan"
 pengguna ||--o{ pemakaian_suku_cadang : "1:N mencatat pemakaian"
 suku_cadang ||--o{ mutasi_stok : "1:N memiliki mutasi"
+tiket_servis o|--o{ mutasi_stok : "1:N memiliki reservasi/retur"
+tiket_servis o|--o{ reservasi_stok : "1:N memesan stok setelah setuju"
+suku_cadang ||--o{ reservasi_stok : "1:N dicadangkan"
 permintaan_pembelian o|--o{ mutasi_stok : "1:N mencatat barang masuk"
 pekerjaan_perbaikan o|--o{ mutasi_stok : "1:N mencatat perubahan stok"
 pengguna ||--o{ mutasi_stok : "1:N mencatat mutasi"
@@ -58,6 +65,9 @@ tiket_servis ||--o| serah_terima : "1:1 memiliki serah terima"
 pengguna ||--o{ serah_terima : "1:N melakukan serah terima"
 tiket_servis ||--o| garansi : "1:1 menghasilkan garansi"
 garansi ||--o{ klaim_garansi : "1:N menjadi dasar klaim"
+pengguna o|--o{ notifikasi_pelanggan : "1:N menyusun draf pesan"
+tiket_servis o|--o{ notifikasi_pelanggan : "1:N memiliki pesan status"
+klaim_garansi o|--o{ notifikasi_pelanggan : "1:N memiliki pesan klaim"
 pengguna o|--o{ klaim_garansi : "1:N meninjau klaim"
 klaim_garansi ||--o{ lampiran_klaim : "1:N memiliki bukti klaim"
 tiket_servis o|--o{ permintaan_approval : "1:N memerlukan pengecualian"
@@ -119,6 +129,18 @@ pengguna o|--o{ log_audit : "1:N tercatat pada audit"
         VARCHAR nama UK
         BOOLEAN aktif
     }
+    JENIS_SERVIS {
+        BIGINT id PK
+        VARCHAR kode UK
+        VARCHAR nama
+        BIGINT kategori_perangkat_id FK
+        DECIMAL tarif_jasa_standar
+        DECIMAL durasi_standar_jam
+        SMALLINT garansi_standar_hari
+        BIGINT item_saran_id FK
+        BIGINT template_qc_id FK
+        BOOLEAN aktif
+    }
     PELANGGAN {
         BIGINT id PK
         VARCHAR nama
@@ -147,10 +169,16 @@ pengguna o|--o{ log_audit : "1:N tercatat pada audit"
         BIGINT teknisi_id FK "boleh kosong; referensi pengguna.id"
         BIGINT diterima_oleh_id FK "referensi pengguna.id"
         BIGINT klaim_garansi_id FK "boleh kosong; referensi klaim_garansi.id"
-        VARCHAR jenis_servis "nilai: Umum, Garansi"
-        VARCHAR status "nilai: Diterima, Diagnosis, Stok, Perbaikan, QC, Ulang, Siap, Selesai, Batal"
+        BIGINT jenis_servis_id FK "boleh kosong; referensi jenis_servis.id"
+        VARCHAR jenis_tiket "nilai: Umum, Garansi"
+        VARCHAR status "mencakup MenungguPersetujuan dan EstimasiDitolak"
         VARCHAR prioritas "nilai: Rendah, Normal, Tinggi, Mendesak"
         TEXT keluhan
+        TEXT catatan_konsultasi "boleh kosong"
+        BOOLEAN persetujuan_lisan
+        DECIMAL tarif_jasa_snapshot
+        DECIMAL durasi_snapshot_jam
+        SMALLINT garansi_snapshot_hari
         TEXT kondisi_saat_diterima
         TEXT aksesori_diterima "boleh kosong"
         DATETIME tanggal_diterima
@@ -193,6 +221,10 @@ pengguna o|--o{ log_audit : "1:N tercatat pada audit"
         DATE target_selesai "boleh kosong"
         TEXT syarat_ketentuan "boleh kosong"
         VARCHAR status "nilai: Draf, Terbit, Revisi, Batal"
+        VARCHAR keputusan_pelanggan "nilai: Menunggu, Disetujui, Ditolak"
+        VARCHAR metode_keputusan "boleh kosong; Portal atau Manual"
+        DATETIME diputuskan_pada "boleh kosong"
+        TEXT alasan_keputusan "boleh kosong"
         BIGINT diterbitkan_oleh_id FK "referensi pengguna.id"
         DATETIME diterbitkan_pada
     }
@@ -224,6 +256,8 @@ pengguna o|--o{ log_audit : "1:N tercatat pada audit"
         VARCHAR satuan
         DECIMAL harga_pokok "nilai: harga_pokok >= 0"
         DECIMAL harga_estimasi "nilai: harga_estimasi >= 0"
+        DECIMAL stok_fisik
+        DECIMAL stok_dipesan
         DECIMAL stok_minimum "nilai: stok_minimum >= 0"
         BOOLEAN aktif
     }
@@ -280,11 +314,22 @@ pengguna o|--o{ log_audit : "1:N tercatat pada audit"
         BIGINT suku_cadang_id FK "referensi suku_cadang.id"
         BIGINT permintaan_pembelian_id FK "boleh kosong; referensi permintaan_pembelian.id"
         BIGINT pekerjaan_perbaikan_id FK "boleh kosong; referensi pekerjaan_perbaikan.id"
+        BIGINT tiket_servis_id FK "boleh kosong; reservasi/retur"
         VARCHAR jenis_mutasi "nilai: Masuk, Alokasi, Pakai, Lepas, Retur, Koreksi"
         DECIMAL jumlah "nilai: jumlah > 0"
         TEXT alasan
         BIGINT pelaku_id FK "referensi pengguna.id"
         DATETIME terjadi_pada
+    }
+    RESERVASI_STOK {
+        BIGINT id PK
+        BIGINT tiket_servis_id FK
+        BIGINT suku_cadang_id FK
+        DECIMAL jumlah
+        VARCHAR status "nilai: Aktif, Dipakai, Dilepas, Diretur"
+        BIGINT direservasi_oleh_id FK
+        DATETIME direservasi_pada
+        DATETIME ditutup_pada "boleh kosong"
     }
     TEMPLATE_QC {
         BIGINT id PK
@@ -384,6 +429,18 @@ pengguna o|--o{ log_audit : "1:N tercatat pada audit"
         VARCHAR mime_type
         BIGINT ukuran_byte "nilai: ukuran_byte > 0"
         DATETIME diunggah_pada
+    }
+    NOTIFIKASI_PELANGGAN {
+        BIGINT id PK
+        BIGINT dibuat_oleh_id FK
+        BIGINT tiket_servis_id FK "boleh kosong"
+        BIGINT klaim_garansi_id FK "boleh kosong"
+        VARCHAR jenis_pesan
+        VARCHAR kanal "ManualTawkTo, Email, WhatsApp"
+        TEXT isi_pesan
+        VARCHAR status "Draf, Disalin, Terkirim, Gagal"
+        DATETIME dibuat_pada
+        DATETIME terkirim_pada "boleh kosong"
     }
     PERMINTAAN_APPROVAL {
         BIGINT id PK

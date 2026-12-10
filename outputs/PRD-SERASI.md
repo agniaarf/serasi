@@ -1,7 +1,7 @@
 # PRD SERASI
 
 **Nama:** SERASI — Sistem Informasi Servis dan Garansi Elektronik
-**Jenis:** Prototipe frontend interaktif untuk proyek akademik
+**Jenis:** Prototipe frontend interaktif dan rancangan target backend untuk proyek akademik
 **Metode pengembangan:** Prototype (iteratif)
 **Target pengguna:** usaha servis elektronik skala kecil hingga menengah
 
@@ -9,7 +9,11 @@
 
 SERASI membantu pusat servis mencatat dan memantau proses servis elektronik dari perangkat diterima sampai diserahkan kembali beserta garansinya. Admin, Teknisi, QC, Pemilik, dan Pelanggan memakai alur dan data tiket yang saling terhubung.
 
-Prototipe web yang tersedia memakai data simulasi di `localStorage`. Figma menjadi artefak prototype interaktif untuk validasi dan presentasi; rancangan basis data MySQL merupakan rancangan implementasi lanjutan dan belum tersambung ke aplikasi.
+Prototipe web memakai data simulasi di `localStorage`; semua role perlu dicoba pada browser yang sama. Portal persetujuan estimasi dan klaim adalah demonstrasi alur, bukan portal produksi dengan OTP. DDL/MySQL dan ERD/LRS/UML adalah rancangan backend dan belum tersambung ke aplikasi.
+
+### Nilai produk yang diuji
+
+SERASI membentuk **paspor servis elektronik** dari satu nomor tiket: kondisi awal, diagnosis, estimasi yang disetujui, ketersediaan dan pemakaian komponen, target penyelesaian, checklist QC, pembayaran, serah terima, dan garansi. Master jenis servis menyimpan tarif/durasi/garansi/checklist yang dapat dipakai ulang. Nilai yang hendak diuji ialah lebih sedikit pencarian lintas chat/nota, ETA yang menjelaskan waktu tunggu suku cadang, dan bukti kualitas yang bisa ditelusuri saat pelanggan klaim. Ini proposisi nilai, bukan klaim bahwa kompetitor tidak memiliki fitur tersebut.
 
 ## 2. Masalah dan tujuan
 
@@ -31,6 +35,8 @@ SERASI bertujuan untuk:
 - Pelanggan mendaftarkan perangkat miliknya melalui menu Perangkat Saya; pendaftaran perangkat tidak otomatis membuat tiket servis.
 - Penerimaan pelanggan/perangkat dan pembuatan tiket oleh Admin.
 - Diagnosis, estimasi, persetujuan/penolakan pelanggan.
+- Master jenis servis dengan tarif jasa, durasi standar, masa garansi, saran komponen, dan checklist QC.
+- Persediaan komponen dengan biaya perolehan dan harga acuan terpisah, penerimaan, reservasi, pemakaian, retur, dan mutasi.
 - Pencatatan satu atau lebih percobaan perbaikan per tiket.
 - QC lolos/gagal; kegagalan membuat pekerjaan perbaikan berikutnya tanpa menghapus riwayat sebelumnya.
 - Pencatatan pembayaran penuh/sebagian, serah terima, garansi, dan klaim.
@@ -40,7 +46,7 @@ SERASI bertujuan untuk:
 ### Tidak termasuk
 
 - Autentikasi sungguhan, server, dan sinkronisasi data antar pengguna.
-- Pembayaran nyata, email/WhatsApp, inventaris gudang, pembelian suku cadang, serta integrasi pihak ketiga.
+- Pembayaran nyata, sinkronisasi stok gudang, pembelian terintegrasi, email/WhatsApp/tawk.to otomatis, dan integrasi pihak ketiga.
 - Penyimpanan foto di cloud. Lampiran foto pada prototype dapat berupa placeholder.
 
 ## 4. Peran dan kewenangan
@@ -55,15 +61,15 @@ SERASI bertujuan untuk:
 
 ## 5. Alur utama
 
-1. Admin memilih pelanggan atau mencatat pelanggan baru, memasukkan detail dan kondisi perangkat, keluhan, aksesori, prioritas, lalu membuat tiket.
+1. Admin mencatat persetujuan lisan lingkup awal, memilih/mencatat pelanggan dan perangkat, memasukkan kondisi/keluhan/aksesori, jenis servis, prioritas, lalu membuat tiket.
 2. Teknisi yang ditugaskan menyimpan diagnosis, temuan, tindakan yang disarankan, kebutuhan suku cadang, biaya, dan perkiraan durasi.
-3. Admin menerbitkan estimasi berdasarkan diagnosis. Pelanggan menyetujui atau menolak estimasi tersebut.
-4. Setelah disetujui, Teknisi memulai pekerjaan. Sistem membuat catatan `pekerjaan_perbaikan` baru dengan nomor percobaan, teknisi, waktu mulai, status, catatan, dan suku cadang.
+3. Admin menerbitkan estimasi berversi. Pelanggan meninjau lewat portal dan menyetujui/menolak; keputusan tersimpan bersama versi dan alasan.
+4. Setelah disetujui, stok dicek dan direservasi; jika kurang, tiket menunggu penerimaan komponen dan ETA diperbarui. Teknisi baru dapat mulai setelah komponen siap. Setiap pekerjaan mencatat nomor percobaan, waktu, status, catatan, dan suku cadang aktual.
 5. Teknisi menyelesaikan percobaan dan mengirimkannya ke QC. QC mencatat checklist dan hasil.
 6. Jika QC gagal, percobaan tersebut disimpan sebagai dikembalikan QC. Teknisi memulai baris `pekerjaan_perbaikan` baru untuk percobaan selanjutnya.
 7. Jika QC lolos, Admin mencatat pembayaran. Pembayaran sebagian diperbolehkan, tetapi serah terima menunggu pelunasan.
 8. Admin mencatat serah terima. Sistem menyelesaikan tiket dan membuat garansi.
-9. Pelanggan mengajukan klaim yang terkait dengan garansi. Admin memeriksa kelayakan awal dan mencatat keputusan. Klaim yang disetujui dapat memiliki tiket servis lanjutan.
+9. Pelanggan mengajukan klaim yang terkait dengan garansi lewat QR invoice. Admin memeriksa kelayakan awal dan mencatat keputusan. Klaim yang disetujui dapat memiliki tiket servis lanjutan.
 
 ## 6. Kebutuhan fungsional
 
@@ -71,6 +77,8 @@ SERASI bertujuan untuk:
 - **FR-02 Diagnosis:** Teknisi dapat menyimpan temuan dan saran sebelum estimasi diterbitkan.
 - **FR-03 Estimasi:** estimasi memiliki nomor versi, rincian biaya utama, total, syarat, tanggal terbit, status persetujuan, waktu keputusan, dan alasan penolakan.
 - **FR-04 Persetujuan:** Teknisi tidak dapat memulai pekerjaan normal tanpa estimasi yang disetujui.
+- **FR-04a Persediaan:** kebutuhan komponen berasal dari master persediaan; stok tersedia dihitung setelah reservasi. Mutasi masuk, reservasi, pemakaian, pelepasan, retur, dan koreksi memiliki referensi.
+- **FR-04b Master servis:** tiap jenis servis dapat mengatur tarif, durasi, garansi, kategori/komponen saran, dan checklist QC; tiket menyimpan snapshot agar riwayat tidak berubah saat master diedit.
 - **FR-05 Riwayat perbaikan:** setiap mulai kerja membuat percobaan baru. Penyelesaian mencatat catatan dan suku cadang; QC gagal mempertahankan catatan lama dan mengizinkan percobaan baru.
 - **FR-06 QC:** QC mencatat pemeriksaan daya, penyelesaian keluhan, fungsi perangkat keras, kondisi fisik, aksesori, catatan, dan hasil.
 - **FR-07 Pembayaran:** Admin mencatat pembayaran satu atau beberapa kali. Status lunas/sebagian/belum dibayar diturunkan dari jumlah pembayaran dibanding total estimasi disetujui.
@@ -111,7 +119,8 @@ Prototype diterima untuk demonstrasi apabila presenter dapat:
 
 - Masuk dan menampilkan kelima peran serta navigasi berbeda.
 - Pelanggan mendaftarkan perangkat, melihatnya di Perangkat Saya, dan mendapat validasi saat nomor seri yang sama didaftarkan kembali.
-- Membuat tiket, menyimpan diagnosis, menerbitkan estimasi, dan merekam keputusan pelanggan.
+- Membuat tiket, menyimpan diagnosis, menerbitkan estimasi, lalu merekam persetujuan/penolakan pelanggan.
+- Memastikan teknisi terblokir sebelum persetujuan dan komponen teralokasi.
 - Membuktikan perbaikan terblokir sebelum estimasi disetujui.
 - Menyelesaikan satu percobaan perbaikan, menggagalkan QC, lalu membuat percobaan kedua sambil tetap melihat riwayat pertama.
 - Meloloskan QC, mencatat pembayaran bertahap sampai lunas, lalu menyelesaikan serah terima dan membuat garansi.
@@ -124,6 +133,4 @@ Pengembangan mengikuti siklus komunikasi kebutuhan → rencana cepat → desain 
 
 ## 11. Rancangan data
 
-ERD ringkas terdiri dari **12 tabel inti**: `pelanggan`, `pengguna`, `perangkat`, `tiket_servis`, `diagnosis`, `estimasi`, `aktivitas_tiket`, `pekerjaan_perbaikan`, `pemeriksaan_qc`, `pembayaran`, `garansi`, dan `klaim_garansi`. Detail field dan relasi tersedia pada [Rancangan Basis Data SERASI](Rancangan-Basis-Data-SERASI.md), sementara DDL tersedia pada [Skema MySQL](Skema-MySQL-SERASI.sql).
-
-Tabel master kategori/status, rincian estimasi per item, katalog stok suku cadang, definisi item QC, tagihan, serah terima terpisah, dan lampiran dikeluarkan dari model inti. Nilai sederhana disimpan di tabel induk/proses; rincian bisa dinormalisasi kembali bila kebutuhan implementasi bertambah.
+Model target backend memisahkan jenis servis, rincian estimasi dan keputusan pelanggan, katalog suku cadang, reservasi/mutasi stok, checklist QC, tagihan, pembayaran, serah terima, notifikasi, garansi, dan klaim. Kamus model terbaru ada pada [LRS SERASI](Draft-Final-SERASI/LRS-SERASI.md), diagram hubungan pada [ERD Mermaid](Draft-Final-SERASI/ERD-Mermaid-SERASI.md), dan perilaku/aktor pada [UML](Draft-Final-SERASI/UML-SERASI.md). DDL yang masih ada di luar paket `Draft-Final` adalah skema awal dan perlu dimigrasikan sebelum dipakai sebagai dasar backend.

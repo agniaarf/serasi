@@ -1,5 +1,7 @@
 # LRS SERASI (Logical Record Structure)
 
+> **Arsip versi 1.0.** LRS ini memakai skema 12 tabel dan tidak memuat alur persetujuan estimasi, master servis, serta reservasi stok. LRS aktif versi 2.0 tersedia di [paket rancangan end-to-end](Draft-Final-SERASI/LRS-SERASI.md).
+
 LRS menerjemahkan ERD SERASI menjadi struktur relasi/tabel. Rancangan ini menggunakan 12 tabel inti dan mengikuti DDL pada [Skema MySQL SERASI](Skema-MySQL-SERASI.sql). `PK` = primary key, `FK` = foreign key, `UK` = unique key. Atribut uang memakai bilangan Rupiah bulat (`BIGINT UNSIGNED`).
 
 ## 1. Notasi relasi

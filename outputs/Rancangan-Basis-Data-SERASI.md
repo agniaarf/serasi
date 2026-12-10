@@ -1,5 +1,7 @@
 # Rancangan Basis Data SERASI
 
+> **Rancangan awal versi 1.0.** Model di halaman ini berisi 12 tabel inti dan belum mencakup seluruh alur saat ini. Untuk model data terbaru, buka [Paket Rancangan End-to-End versi 2.0](Draft-Final-SERASI/README.md).
+
 Rancangan SERASI terdiri dari 12 tabel inti. Setiap tabel memakai primary key bernama `id`. Foreign key memakai nama entitas yang dirujuk, misalnya `pelanggan_id` mengacu ke `pelanggan.id`, `perangkat_id` ke `perangkat.id`, dan `tiket_servis_id` ke `tiket_servis.id`.
 
 ## Berkas rancangan

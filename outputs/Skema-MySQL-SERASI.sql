@@ -1,5 +1,7 @@
--- Skema ringkas SERASI — MySQL 8 / MariaDB
--- 12 tabel inti untuk prototype akademik; nilai uang disimpan dalam Rupiah bulat.
+-- ARSIP V1: Skema ringkas lama 12 tabel; belum memodelkan master servis, persetujuan pelanggan,
+-- reservasi/mutasi stok, template QC berversi, atau notifikasi. Jangan gunakan untuk backend versi 2.
+-- LRS target terbaru: outputs/Draft-Final-SERASI/LRS-SERASI.md.
+-- MySQL 8 / MariaDB; nilai uang disimpan dalam Rupiah bulat.
 CREATE DATABASE IF NOT EXISTS serasi_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE serasi_db;
 

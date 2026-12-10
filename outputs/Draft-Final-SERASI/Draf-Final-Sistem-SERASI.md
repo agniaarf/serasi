@@ -1,18 +1,18 @@
 # Draf Final Sistem SERASI
 
 **Nama sistem:** SERASI — Sistem Informasi Servis dan Garansi Elektronik
-**Status:** draf final untuk validasi akademik
-**Versi rancangan:** 1.0 · 8 Desember 2026
+**Status:** rancangan end-to-end untuk validasi akademik
+**Versi rancangan:** 2.0 · 10 Desember 2026
 **Cakupan:** proses bisnis, peran, aturan status, kebutuhan form/tabel, UML, ERD Mermaid, dan rancangan relasi data.
-**Batas implementasi:** dokumen ini menjadi acuan sebelum perubahan Figma dan prototype.
+**Batas implementasi:** dokumen ini merekam alur yang sedang dibentuk; bagian database/integrasi adalah rancangan target, bukan fitur produksi yang sudah aktif.
 
 ## 1. Ringkasan
 
 SERASI menghubungkan pekerjaan pusat servis elektronik dari penerimaan perangkat sampai perbaikan, pemeriksaan kualitas (QC), pembayaran, serah terima, dan klaim garansi. Data pelanggan dan perangkat dicatat sekali lalu dipakai bersama oleh Admin, Teknisi, QC, Pemilik, dan Super Admin.
 
-Pelanggan tidak mempunyai akun atau dashboard staf. Konsultasi dan kesepakatan awal berlangsung lisan di luar aplikasi. Setelah pelanggan setuju servis, Admin mencari/mendaftarkan pelanggan dan perangkat lalu membuat tiket. Invoice menyediakan QR untuk membuka informasi servis yang dibatasi dan mengajukan klaim garansi.
+Pelanggan tidak mempunyai akun staf. Konsultasi dan persetujuan lingkup awal berlangsung lisan di luar aplikasi. Setelah diagnosis teknisi menetapkan kondisi, kebutuhan komponen, biaya, dan durasi, Admin menerbitkan estimasi. Pelanggan meninjau dan menyetujui atau menolak estimasi lewat portal referensi tiket/invoice sebelum teknisi dapat mulai. QR pada invoice membuka alur garansi setelah serah terima.
 
-Pembeda yang dirancang untuk SERASI ialah **paspor servis digital**: kondisi intake, diagnosis, penggunaan suku cadang, hasil QC, tagihan, serah terima, serta garansi terhubung pada satu nomor tiket. Ketersediaan stok ikut memberi konteks pada estimasi waktu. Ini adalah nilai produk yang akan dibuktikan lewat prototipe, bukan klaim bahwa sistem lain tidak memilikinya.
+Pembeda yang dirancang untuk SERASI ialah **paspor servis digital yang tersambung ke stok dan garansi**: kondisi intake, diagnosis, persetujuan estimasi, suku cadang aktual, hasil QC, pembayaran, serah terima, serta riwayat klaim terhubung pada satu nomor tiket. Master servis menyediakan paket kerja berulang (tarif jasa, komponen saran, durasi, garansi, dan checklist QC); ketersediaan komponen memberi konteks pada ETA. Ini hipotesis nilai produk untuk diuji pada pusat servis, bukan klaim bahwa produk lain tidak memiliki fitur serupa.
 
 ## 2. Tujuan dan ruang lingkup
 
@@ -26,36 +26,56 @@ Pembeda yang dirancang untuk SERASI ialah **paspor servis digital**: kondisi int
 
 ### Termasuk dalam rancangan awal
 
-Satu instalasi untuk satu pusat servis; lima role internal; pencatatan intake; diagnosis dan estimasi; persediaan dan pembelian; pekerjaan berulang; checklist QC per kategori; invoice dan pembayaran bertahap; serah terima; garansi; klaim berbasis QR; laporan; konfigurasi brand/checklist; approval pengecualian; audit.
+Satu instalasi untuk satu pusat servis; lima role internal; intake setelah persetujuan lisan; master jenis servis; diagnosis dan estimasi berversi; keputusan estimasi pelanggan melalui portal; katalog komponen, reservasi/pemakaian/retur, serta mutasi stok; pekerjaan berulang; checklist QC; invoice dan pembayaran bertahap; serah terima; garansi; klaim berbasis QR; dashboard/laporan; konfigurasi brand/master; approval pengecualian; audit.
 
 ### Di luar cakupan awal
 
-Akun pelanggan, multi-tenant, multi-cabang, payment gateway, sinkronisasi antar perangkat tanpa backend, serta pengiriman email/WhatsApp otomatis. White-label awal berarti konfigurasi identitas satu instalasi, bukan pemisahan banyak bisnis dalam satu database.
+Akun pelanggan internal, multi-tenant, multi-cabang, payment gateway, backend produksi, sinkronisasi lintas perangkat, dan pengiriman otomatis melalui email/WhatsApp/tawk.to. Portal pelanggan pada prototype adalah simulasi lokal, bukan mekanisme autentikasi aman. White-label awal berarti konfigurasi identitas satu instalasi, bukan pemisahan banyak bisnis dalam satu database.
 
 ## 3. Peran, pekerjaan, dan akses
 
 | Peran | Pekerjaan di SERASI | Batas dan kontrol |
 |---|---|---|
 | **Super Admin** | Mengelola akun, peran/hak akses, identitas brand, kategori perangkat, metode pembayaran, template intake/QC, kebijakan ambang, serta audit. Dapat melakukan tindakan darurat. | Perubahan sensitif wajib menyimpan alasan dan jejak sebelum/sesudah. Tidak menyetujui permintaan berisiko tinggi yang diajukan sendiri; override darurat tetap diaudit. |
-| **Admin** | Mencari pelanggan/perangkat, mendaftarkan yang baru, menerima perangkat, membuat dan menugaskan tiket, menerbitkan estimasi, mengelola pembelian, invoice, pembayaran, handover, dan meninjau klaim. | Tidak menghapus transaksi/riwayat. Mengajukan pengecualian kepada Pemilik. |
-| **Teknisi** | Membuka tiket tugasnya, melakukan diagnosis, mengusulkan durasi/komponen/biaya, mencatat setiap percobaan perbaikan, pemakaian suku cadang, bukti kerja, dan mengirim perangkat ke QC. | Tidak dapat mengerjakan normal sebelum alur diagnosis/estimasi selesai dan ketersediaan komponen dibereskan. Tidak mengubah hasil QC, pembayaran, atau audit. |
+| **Admin** | Mencari pelanggan/perangkat, menerima perangkat setelah persetujuan lisan, membuat tiket, menerbitkan estimasi, membagikan draf keputusan pelanggan, menerima stok, mencatat pembayaran/handover, dan meninjau klaim. | Tidak menghapus transaksi/riwayat. Mengajukan pengecualian kepada Pemilik. Pengiriman pesan masih manual. |
+| **Teknisi** | Membuka tiket tugasnya, mendiagnosis, memilih komponen dari katalog, memakai tarif/durasi master sebagai acuan, mencatat percobaan dan pemakaian aktual, lalu mengirim hasil ke QC. | Tidak dapat mulai sebelum estimasi disetujui pelanggan dan stok dialokasikan. Tidak mengubah hasil QC, pembayaran, atau audit. |
 | **QC** | Membuka antrean QC, memilih checklist sesuai kategori dan versi aktif, mencatat hasil serta bukti tiap pemeriksaan, lalu meloloskan atau mengembalikan pekerjaan. | QC merupakan pemeriksaan terpisah dari Teknisi. Kegagalan wajib disertai alasan dan pemeriksaan yang perlu diulang. |
 | **Pemilik** | Melihat laporan operasional dan kotak **Persetujuan** untuk pengecualian bisnis, misalnya pembelian darurat di atas ambang, diskon khusus, refund, koreksi stok berisiko, atau klaim goodwill. | Laporan bersifat baca saja; tindakan hanya pada permintaan pengecualian. Tidak menyetujui permintaannya sendiri. |
-| **Pelanggan (aktor eksternal)** | Berkonsultasi langsung; setelah serah terima, membuka QR invoice untuk melihat ringkasan yang boleh dibagikan dan mengajukan/melacak klaim. | Tidak memiliki akun/menu internal. Verifikasi kontak dan token QR membatasi data yang dapat dilihat. |
+| **Pelanggan (aktor eksternal)** | Menyetujui lingkup awal secara lisan; setelah diagnosis, meninjau estimasi lewat tautan; setelah serah terima, membuka QR invoice untuk mengajukan/melacak klaim. | Tidak memiliki akun/menu internal. Prototype meminta referensi dan nomor HP; OTP/token aman memerlukan backend. |
 
 **Catatan:** lima role di atas adalah role sistem; Pelanggan merupakan aktor eksternal, bukan akun pengguna internal. Untuk presentasi empat anggota, simulasi Admin, Teknisi, QC, Pemilik; satu anggota dapat memainkan pelanggan pada adegan konsultasi dan klaim. Super Admin menjelaskan persiapan sistem sebelum operasional.
+
+### Matriks RACI alur layanan
+
+`R` = pelaksana, `A` = pemilik keputusan akhir, `C` = dikonsultasikan, `I` = diberi informasi. Pelanggan tetap aktor eksternal. Pada prototype, pergantian role dilakukan manual dalam browser yang sama.
+
+| Aktivitas | Super Admin | Admin | Teknisi | QC | Pemilik | Pelanggan |
+|---|---:|---:|---:|---:|---:|---:|
+| Kelola role, master servis, stok minimum, dan checklist QC | A/R | I | C | C | I | — |
+| Konsultasi dan persetujuan lingkup awal | I | R | C | — | — | A |
+| Cari data, intake perangkat, dan buat tiket | I | A/R | I | — | — | C |
+| Diagnosis, kebutuhan komponen, dan durasi | I | I | A/R | C | — | I |
+| Terbitkan dan tinjau estimasi | I | R | C | — | — | A |
+| Reservasi/terima komponen dan kelola ETA | I | A/R | C | — | C untuk pengecualian | I |
+| Kerjakan perbaikan dan catat part aktual | I | I | A/R | C | — | I |
+| Putuskan hasil QC | I | I | C | A/R | — | I |
+| Pembayaran dan serah terima | I | A/R | I | C | — | C |
+| Ajukan dan tinjau klaim garansi | I | A/R | C | C | A untuk goodwill | R untuk pengajuan |
+| Pantau kinerja dan putuskan pengecualian bisnis | C | R untuk mengajukan | C | C | A/R | I |
+
+Super Admin adalah pengelola teknis sistem, bukan pengganti kontrol bisnis Pemilik. Persetujuan pelanggan atas estimasi terpisah dari approval bisnis Pemilik.
 
 ## 4. Aturan bisnis yang disepakati
 
 1. Setiap pekerjaan servis dimulai dari tiket yang dibuat Admin setelah konsultasi dan kesepakatan lisan di luar sistem.
 2. Admin selalu mencari pelanggan terlebih dahulu berdasarkan telepon, email, atau nama. Jika cocok, gunakan data tersebut; jika tidak, daftarkan pelanggan baru. Pelanggan bukan akun login.
 3. Admin mencari perangkat, terutama melalui nomor seri, sebelum membuat catatan perangkat baru.
-4. Tidak ada form, role, atau status **persetujuan pelanggan** untuk memulai tiket. Catatan konsultasi awal tidak disimpan sebagai alur approval.
-5. Teknisi merekam diagnosis sebelum estimasi resmi diterbitkan. Estimasi merupakan rincian teknis/biaya; pelanggan tidak punya proses persetujuan digital pada rancangan ini.
-6. Jika diagnosis mengubah lingkup atau biaya secara material, Admin menghubungi pelanggan secara lisan sebelum pekerjaan tambahan. Admin mencatat hasil komunikasi, waktu, dan revisi estimasi sebagai aktivitas tiket.
-7. Ketersediaan komponen diperiksa sebelum jadwal perbaikan dikonfirmasi. Jika kurang, tiket masuk tahap `Stok`; pekerjaan menunggu barang atau keputusan operasional yang tercatat.
+4. Persetujuan lisan saat intake hanya mencakup lingkup awal. Diagnosis dapat menghasilkan biaya/komponen tambahan yang wajib ditinjau pelanggan.
+5. Admin menerbitkan estimasi berversi. Pelanggan menyetujui atau menolak lewat portal yang meminta referensi tiket/invoice dan nomor HP. Tanpa persetujuan, pekerjaan dan reservasi stok terblokir.
+6. Estimasi ditolak menghentikan perbaikan normal; Admin menghubungi pelanggan untuk konfirmasi pengembalian perangkat dan menyimpan alasan.
+7. Setelah persetujuan, sistem membandingkan kebutuhan dengan katalog komponen. Jika cukup, stok direservasi untuk tiket; jika kurang, tiket menunggu penerimaan stok dan ETA diperbarui.
 8. Pembelian rutin sesuai kebijakan dapat berjalan oleh Admin. Pengecualian yang melewati ambang masuk ke Pemilik untuk diputuskan.
-9. Setiap pekerjaan/percobaan, pemakaian komponen, bukti, diagnosis, dan hasil QC tersimpan sebagai riwayat; transaksi historis tidak dihapus.
+9. Setiap pekerjaan/percobaan, mutasi/alokasi/pemakaian/retur komponen, bukti, diagnosis, dan hasil QC tersimpan sebagai riwayat; transaksi historis tidak dihapus.
 10. Perbaikan yang selesai wajib melalui QC. QC gagal mengembalikan pekerjaan ke Teknisi sebagai percobaan baru.
 11. QC lolos membuat tiket `Siap`; handover hanya dapat dilakukan setelah tagihan lunas. Pembayaran dapat dicicil dan dicatat terpisah dari status servis.
 12. Garansi dibuat setelah handover berhasil. Klaim mengacu ke garansi/tiket asal. Masa berlaku adalah indikator kelayakan awal; keputusan akhir dibuat staf dan dicatat beserta alasannya.
@@ -73,13 +93,13 @@ Akun pelanggan, multi-tenant, multi-cabang, payment gateway, sinkronisasi antar 
 
 ### B. Servis normal — Admin → Teknisi → QC → Admin
 
-1. **Konsultasi (di luar aplikasi):** pelanggan menjelaskan keluhan; petugas menjelaskan lingkup awal, pelanggan setuju servis.
+1. **Konsultasi awal (di luar aplikasi):** pelanggan menjelaskan keluhan; Admin menjelaskan lingkup/tarif awal dan mencatat persetujuan lisan pada intake.
 2. **Pencarian:** Admin mencari profil pelanggan dan perangkat. Admin memilih data yang cocok atau mendaftarkan data baru untuk mencegah duplikasi.
 3. **Intake:** Admin mencatat kategori, merek/model, nomor seri bila tersedia, keluhan, kondisi fisik, aksesori, foto, prioritas, target sementara, dan teknisi. Sistem membuat `nomor_tiket` unik.
 4. **Diagnosis:** Teknisi memeriksa perangkat, melengkapi temuan/dugaan penyebab, rekomendasi, perkiraan durasi, kebutuhan komponen, dan bukti.
-5. **Estimasi dan stok:** Admin menerbitkan rincian biaya dan perkiraan selesai. Sistem membandingkan kebutuhan komponen dengan stok tersedia. Admin membuat pembelian jika stok kurang; pengecualian melewati batas dikirim ke Pemilik.
-6. **Perubahan lingkup (jika ada):** Admin menghubungi pelanggan melalui komunikasi langsung. Hasilnya dicatat pada aktivitas dan estimasi versi baru. Tidak ada tombol/status persetujuan digital pelanggan.
-7. **Perbaikan:** Teknisi memulai pekerjaan saat komponen siap/diotorisasi. Tiap percobaan menyimpan catatan, waktu, suku cadang yang benar-benar dipakai, serta bukti sebelum/sesudah.
+5. **Persetujuan estimasi:** Pelanggan membuka tautan, memverifikasi nomor tiket/invoice dan HP terdaftar, lalu menyetujui atau menolak rincian. Sistem menyimpan waktu, keputusan, dan alasan; Admin dapat menyalin pesan untuk dikirim lewat tawk.to secara manual.
+6. **Stok dan ETA:** setelah disetujui, sistem membandingkan kebutuhan dengan stok. Stok cukup direservasi; stok kurang menahan pekerjaan dan ETA mencakup waktu tunggu. Pembelian rutin/approval pengecualian mengikuti kebijakan pusat servis.
+7. **Perbaikan:** Teknisi mulai hanya setelah persetujuan dan alokasi tersedia. Setiap percobaan menyimpan catatan, waktu, suku cadang yang benar-benar dipakai, serta bukti sebelum/sesudah. Sisa reservasi diretur ke stok.
 8. **QC:** QC menjalankan checklist versi aktif. Jika gagal, status tiket menjadi `Ulang`, alasan disimpan, dan Teknisi membuka percobaan berikutnya. Jika lolos, tiket menjadi `Siap`.
 9. **Tagihan dan pembayaran:** Admin membuat tagihan dari estimasi final. Pembayaran penuh atau sebagian dicatat sebagai transaksi. Status pembayaran berasal dari jumlah pembayaran dibanding total tagihan.
 10. **Handover:** setelah QC lolos dan tagihan lunas, Admin mencatat penerima, tanggal/waktu, pengakuan, ringkasan, dan menyerahkan perangkat. Tiket menjadi `Selesai`.
@@ -96,12 +116,12 @@ Akun pelanggan, multi-tenant, multi-cabang, payment gateway, sinkronisasi antar 
 
 ## 6. Status dan transisi
 
-Badge status selalu satu kata. Domain status tidak digabung: tiket, estimasi, stok/pembelian, QC, pembayaran, garansi, klaim, dan approval masing-masing memiliki status sendiri. Kardinalitas data memakai 1:1, 1:N, atau N:M; sifat wajib/opsional ditunjukkan dengan `NN` atau `NULL` pada field FK.
+Label status dibuat ringkas. Domain status tidak digabung: tiket, keputusan estimasi, stok/pembelian, QC, pembayaran, garansi, klaim, dan approval masing-masing memiliki status sendiri. Kardinalitas data memakai 1:1, 1:N, atau N:M; sifat wajib/opsional ditunjukkan dengan `NN` atau `NULL` pada field FK.
 
 | Domain | Nilai status | Makna |
 |---|---|---|
-| Tiket | `Diterima` → `Diagnosis` → `Stok` atau `Perbaikan` → `QC` → `Siap` → `Selesai` | `Ulang` kembali ke Teknisi setelah QC gagal; `Batal` untuk penutupan yang beralasan. |
-| Estimasi | `Draf`, `Terbit`, `Revisi`, `Batal` | Versi lama disimpan; tidak menunjukkan keputusan digital pelanggan. |
+| Tiket | `Diterima` → `Diagnosis` → `Estimasi` → `Perbaikan` atau `Stok` → `QC` → `Siap` → `Selesai` | Menunggu persetujuan pelanggan sesudah estimasi; `Ulang` kembali ke Teknisi setelah QC gagal; `Batal` untuk penutupan beralasan. |
+| Estimasi | `Draf`, `Terbit`, `Disetujui`, `Ditolak`, `Revisi`, `Batal` | Versi lama dan keputusan pelanggan disimpan terpisah dari status tiket. |
 | Pembayaran | `Belum`, `Sebagian`, `Lunas` | Dihitung dari jumlah pembayaran terhadap total tagihan. |
 | QC | `Antre`, `Lolos`, `Gagal` | Hasil pemeriksaan per pekerjaan/percobaan. |
 | Garansi | `Aktif`, `Kedaluwarsa`, `Dicabut` | Dicabut hanya melalui tindakan tercatat. |
@@ -112,7 +132,10 @@ Badge status selalu satu kata. Domain status tidak digabung: tiket, estimasi, st
 **Transisi penting:**
 
 - `Diterima` → `Diagnosis` saat Teknisi mulai pemeriksaan.
-- `Diagnosis` → `Stok` bila komponen wajib belum tersedia; atau → `Perbaikan` bila siap.
+- `Diagnosis` → `Menunggu persetujuan` saat Admin menerbitkan estimasi.
+- `Menunggu persetujuan` → `Estimasi ditolak` jika pelanggan menolak; atau → `Stok`/`Perbaikan` jika pelanggan menyetujui.
+- `Estimasi ditolak` → pengembalian perangkat setelah Admin mencatat konfirmasi pelanggan.
+- `Perbaikan` hanya dapat dimulai setelah estimasi disetujui dan komponen dialokasikan.
 - `Stok` → `Perbaikan` setelah komponen diterima/dialokasikan.
 - `Perbaikan` → `QC` setelah Teknisi mengirim hasil.
 - `QC` → `Siap` jika lolos; `QC` → `Ulang` jika gagal.
@@ -126,9 +149,9 @@ Badge status selalu satu kata. Domain status tidak digabung: tiket, estimasi, st
 |---|---|---|
 | Pencarian pelanggan | Telepon/email/nama, hasil cocok, pilihan profil atau buat baru | Tampilkan kandidat duplikat; jangan membuat pelanggan sebelum pencarian selesai. |
 | Pencarian/perangkat | Nomor seri, kategori, merek, model, tanggal beli opsional | Nomor seri dapat kosong jika tidak tersedia; jangan membuat akun pelanggan. |
-| Intake tiket | Keluhan, kondisi, aksesori, foto, prioritas, target sementara, teknisi | Foto punya preview dan keterangan; nomor tiket unik; simpan siapa penerima. |
-| Diagnosis | Temuan, dugaan penyebab, rekomendasi, durasi, kebutuhan komponen, bukti | Dibuat Teknisi; diagnosis mendahului estimasi. |
-| Estimasi | Jasa, komponen/qty/harga, biaya lain, total, status stok, target, syarat, versi | Perubahan material membuat versi baru dan aktivitas komunikasi lisan. |
+| Intake tiket | Pelanggan, perangkat, persetujuan awal lisan, jenis servis, keluhan, kondisi, aksesori, prioritas, target, teknisi | Persetujuan awal dicatat; tiket unik; menu tetap menunjukkan induk Tiket Servis saat detail dibuka. |
+| Diagnosis | Temuan, dugaan penyebab, rekomendasi, komponen katalog, harga acuan, durasi | Dibuat Teknisi; komponen dipilih dari persediaan; diagnosis mendahului estimasi. |
+| Estimasi | Jasa, komponen/qty/harga, total, ETA, versi, keputusan pelanggan | Ditinjau di portal setelah diagnosis; persetujuan/penolakan dicatat sebelum stok dipesan atau pekerjaan dimulai. |
 | Pekerjaan | Percobaan, tindakan, waktu, suku cadang aktual, catatan internal, foto | Catatan internal tidak dibagikan melalui QR. |
 | QC | Checklist aktif, hasil tiap item, catatan, bukti, keputusan, pemeriksa | Gagal memerlukan alasan; QC hanya dapat menyelesaikan pemeriksaan lengkap. |
 | Pembelian/stok | SKU, jumlah, pemasok, harga perkiraan, ETA, nilai, alasan, bukti terima | Mutasi stok selalu beralasan dan bertaut ke sumber. |
@@ -160,7 +183,7 @@ Daftar tersebut adalah template awal untuk prototipe, bukan standar pabrikan uni
 
 Diagram serta model data dipisah sebagai artefak terhubung dalam folder ini:
 
-- [UML SERASI](UML-SERASI.md) — use case lima role, activity servis, sequence klaim QR, dan model kelas ringkas.
+- [UML SERASI](UML-SERASI.md) — use case lima role, activity lengkap, sequence persetujuan estimasi dan klaim QR, serta class diagram.
 - [LRS SERASI](LRS-SERASI.md) — nama tabel/atribut, tipe data, PK/FK, kardinalitas, dan constraint.
 - [ERD relasional Mermaid](ERD-Mermaid-SERASI.md) — satu diagram `erDiagram` dengan nama tabel, seluruh atribut, penanda PK/FK/UK, dan relasi 1:1/1:N. Relasi konseptual N:M Peran–Hak Akses diwujudkan lewat tabel penghubung pada LRS.
 
@@ -183,9 +206,9 @@ Nilai ambang jangan di-hard-code sebelum disepakati. Untuk tugas akademik, tanda
 
 ## 12. Urutan lanjutan
 
-1. Tinjau draf dan sahkan asumsi pada bagian 11.
-2. Cocokkan nama/status/field UML–ERD–LRS.
-3. Gunakan model yang sama untuk merapikan Figma dan kemudian prototype.
-4. Uji satu siklus penuh: intake, diagnosis, kekurangan stok, pembelian, perbaikan, QC gagal/lolos, pembayaran sebagian/lunas, handover, QR klaim, keputusan Admin/Pemilik, dan tiket garansi lanjutan.
+1. Sahkan tarif, masa/cakupan garansi, biaya diagnosis, dan aturan ETA pada master servis.
+2. Implementasikan LRS/ERD target ke backend; database target belum dihubungkan ke prototype browser.
+3. Integrasikan portal pelanggan dengan autentikasi referensi yang aman serta kanal tawk.to setelah akun/widget tersedia.
+4. Uji satu siklus penuh: intake, estimasi ditolak/disetujui, kekurangan stok, perbaikan, QC gagal/lolos, pembayaran sebagian/lunas, handover, QR klaim, keputusan Admin/Pemilik, dan tiket garansi lanjutan.
 
-Tidak ada perubahan Figma, prototype, repository jarak jauh, atau deployment yang dilakukan dalam tahap penyusunan dokumen ini.
+Prototype web di repository sudah memuat sejumlah perubahan UI dan alur: dashboard analitik, tabel berpagination/aksi konsisten, form intake/edit yang diseragamkan, master servis, katalog dan mutasi stok, diagnosis dari persediaan, gerbang persetujuan estimasi, checklist QC per master, draf pesan pelanggan, handover bergaransi, dan portal klaim. Batasnya tetap frontend lokal `localStorage`; model LRS/ERD adalah rancangan backend, bukan database yang sudah berjalan. Figma, pengiriman tawk.to otomatis, backend, sinkronisasi lintas perangkat, dan deployment belum diubah/dihubungkan pada pembaruan ini.

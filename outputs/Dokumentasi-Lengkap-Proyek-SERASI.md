@@ -1,171 +1,91 @@
-# Dokumentasi Proyek SERASI
+# Dokumentasi Produk dan Alur SERASI
 
-**SERASI — Sistem Informasi Servis dan Garansi Elektronik** adalah aplikasi web untuk mengelola layanan servis perangkat elektronik dari penerimaan hingga pembayaran, serah terima, dan klaim garansi. Dokumen ini menjadi pegangan proyek, alur pengguna, metode pengembangan, serta tautan rancangan basis data.
+**Versi 2.0 · 10 Desember 2026**
 
-## 1. Informasi proyek
+SERASI adalah prototipe sistem informasi untuk pusat servis elektronik. Dokumen ini menjelaskan proposisi nilai, tanggung jawab per role, alur satu tiket sampai garansi, perubahan UI yang sudah masuk ke prototype, dan batas implementasi yang masih perlu dibangun.
 
-| Aspek | Keterangan |
-|---|---|
-| Nama | SERASI — Sistem Informasi Servis dan Garansi Elektronik |
-| Jenis | Prototipe aplikasi web interaktif untuk proyek akademik |
-| Metode | Prototype secara iteratif |
-| Pengguna sasaran | Pusat servis elektronik skala kecil sampai menengah |
-| Perangkat yang ditangani | Laptop, ponsel, komputer, printer, dan perangkat elektronik lain |
-| Bahasa dan format | Bahasa Indonesia, Rupiah (IDR), tanggal DD/MM/YYYY |
-| Teknologi prototipe | HTML, CSS, JavaScript, data lokal di `localStorage` |
-| Rancangan implementasi | ERD 12 entitas inti dan DDL MySQL 8/MariaDB; belum terhubung ke aplikasi |
+## 1. Proposisi nilai SERASI
 
-## 2. Latar belakang
+SERASI menyatukan riwayat servis dalam **paspor servis digital** yang memakai satu nomor tiket: kondisi perangkat saat diterima, diagnosis, estimasi dan keputusan pelanggan, status komponen, pekerjaan teknisi, checklist QC, pembayaran, serah terima, dan garansi.
 
-Penerimaan perangkat, diagnosis, persetujuan biaya, perbaikan, pemeriksaan kualitas, pembayaran, dan garansi sering dicatat pada tempat berbeda. Akibatnya, status terakhir, penanggung jawab, keputusan pelanggan, dan riwayat pekerjaan sulit ditelusuri.
+Master jenis servis mengurangi input berulang dengan menyimpan tarif jasa, durasi acuan, garansi, saran komponen, dan checklist. Data persediaan memberi Admin dan pelanggan konteks apakah perbaikan dapat berjalan segera atau perlu menunggu komponen. Informasi ETA, bukti QC, dan histori garansi tetap tertaut ke servis yang sama.
 
-SERASI menghubungkan proses tersebut melalui tiket servis. Setiap peran melihat pekerjaan dan informasi yang sesuai dengan tanggung jawabnya, sementara perubahan penting dicatat dalam kronologi tiket.
+### USP yang dapat dipresentasikan
 
-## 3. Tujuan
+> **“SERASI membuat perjalanan satu perangkat bisa ditelusuri dari konsultasi dan estimasi sampai QC, pengambilan, dan klaim garansi—dengan biaya serta waktu yang terhubung ke master servis dan stok.”**
 
-- Menyatukan data pelanggan, perangkat, tiket, diagnosis, estimasi, pekerjaan, QC, pembayaran, dan garansi.
-- Menjaga proses berjalan sesuai urutan dan persetujuan yang dibutuhkan.
-- Menyimpan riwayat tiap percobaan perbaikan, termasuk pengulangan setelah QC gagal.
-- Membatasi tindakan dan informasi sesuai peran.
-- Menyediakan pemantauan operasional yang memakai data tiket dan pembayaran yang sama.
-- Menjadi media validasi kebutuhan, presentasi, dan uji kegunaan sebelum implementasi backend.
+Nilai pembeda yang diuji ialah konsistensi lintas role, ETA yang punya alasan stok, serta bukti layanan yang siap dipakai untuk komunikasi dan klaim. Ini proposisi nilai untuk diuji ke pemilik/pelanggan servis; bukan klaim eksklusivitas pasar.
 
-## 4. Ruang lingkup
+## 2. Role dan tanggung jawab
 
-### Termasuk
+| Role | Tanggung jawab utama | Hasil yang diteruskan |
+|---|---|---|
+| Super Admin | Mengatur akun, hak akses, brand, kategori, master servis, dan checklist | Sistem siap dipakai; tindakan khusus meninggalkan audit |
+| Admin | Konsultasi/intake, tiket, estimasi, penerimaan komponen, pembayaran, serah terima, tinjau klaim | Data pelanggan/perangkat dan keputusan operasional tertata |
+| Teknisi | Diagnosis, rekomendasi, pemilihan komponen, pekerjaan, dan catatan percobaan | Hasil perbaikan beserta komponen aktual dan uji fungsi |
+| QC | Menjalankan checklist, memberi hasil tiap item, meluluskan atau mengembalikan | Keputusan QC dan alasan yang bisa ditinjau |
+| Pemilik | Memantau analitik dan memutus pengecualian bisnis | Persetujuan/penolakan beralasan, tanpa menjadi pelaksana servis rutin |
+| Pelanggan eksternal | Menyetujui lingkup awal, memutuskan estimasi setelah diagnosis, mengambil perangkat, mengajukan klaim | Persetujuan biaya yang tercatat serta informasi servis terbatas |
 
-- Login simulasi berbasis peran: Admin, Teknisi, QC, Pemilik, dan Pelanggan.
-- Pelanggan mendaftarkan perangkat dari menu Perangkat Saya tanpa otomatis membuat tiket servis.
-- Admin menerima pelanggan/perangkat dan membuat tiket servis.
-- Diagnosis dan estimasi beserta persetujuan atau penolakan pelanggan.
-- Pencatatan pekerjaan perbaikan, suku cadang, dan percobaan ulang.
-- Pemeriksaan QC dengan hasil lolos atau gagal.
-- Pembayaran penuh atau sebagian, tagihan, dan serah terima.
-- Garansi, pengajuan klaim, peninjauan, dan tiket servis lanjutan.
-- Pelacakan pelanggan dan laporan Pemilik.
+Lihat matriks lengkap RACI di [Draf Final Sistem](Draft-Final-SERASI/Draf-Final-Sistem-SERASI.md).
 
-### Belum termasuk
-
-- Backend, database aktif, sinkronisasi lintas perangkat, dan autentikasi produksi.
-- Payment gateway, pengiriman email/WhatsApp, inventaris stok, dan integrasi pihak ketiga.
-- Penyimpanan foto perangkat di cloud.
-
-## 5. Peran dan tanggung jawab
-
-| Peran | Tanggung jawab |
-|---|---|
-| Admin | Menerima perangkat, membuat tiket, menerbitkan estimasi, mencatat pembayaran dan serah terima, serta meninjau klaim. |
-| Teknisi | Memeriksa perangkat, mengisi diagnosis, melaksanakan perbaikan yang disetujui, mencatat suku cadang, dan menindaklanjuti QC gagal. |
-| QC | Menguji hasil perbaikan, mencatat checklist dan catatan, lalu meloloskan atau mengembalikan pekerjaan. |
-| Pemilik | Memantau volume dan status tiket, keterlambatan, pendapatan, beban kerja teknisi, serta klaim garansi. |
-| Pelanggan | Mendaftarkan perangkat miliknya, melacak servis, menyetujui/menolak estimasi, melihat tagihan dan garansi, serta mengajukan klaim. |
-
-Pelanggan hanya boleh melihat data miliknya dan informasi yang memang ditujukan kepada pelanggan. Catatan internal teknisi tidak ditampilkan pada halaman pelanggan.
-
-## 6. Alur sistem ujung ke ujung
-
-1. **Login:** pengguna memasukkan email dan kata sandi akun perannya. Navigasi dan halaman awal mengikuti peran tersebut.
-2. **Pendaftaran perangkat (opsional):** Pelanggan dapat menyimpan perangkat miliknya di menu **Perangkat Saya**. Data perangkat terhubung ke pelanggan dan belum membuat tiket servis.
-3. **Penerimaan servis:** Admin memilih atau mencatat pelanggan dan perangkat, mengisi kondisi, aksesori, keluhan, prioritas, tenggat, serta teknisi. Sistem membuat tiket berstatus **Diterima**.
-4. **Diagnosis:** Teknisi menyimpan temuan, dugaan penyebab, saran, kebutuhan suku cadang, biaya jasa, dan durasi. Tiket bergerak ke **Menunggu Estimasi**.
-5. **Estimasi:** Admin menerbitkan versi estimasi berdasarkan diagnosis. Tiket menjadi **Menunggu Persetujuan Pelanggan**.
-6. **Keputusan pelanggan:** pelanggan menyetujui atau menolak estimasi. Persetujuan membuat tiket layak dikerjakan; penolakan menghentikan alur perbaikan normal.
-7. **Perbaikan:** Teknisi memulai pekerjaan setelah persetujuan. Setiap percobaan dicatat terpisah, bersama catatan kerja dan ringkasan suku cadang.
-8. **QC:** QC mencatat hasil. Jika gagal, tiket kembali ke Teknisi dan percobaan berikutnya dibuat. Jika lolos, tiket menjadi **Siap Diambil**.
-9. **Pembayaran:** Admin mencatat satu atau beberapa pembayaran. Status pembayaran dihitung terpisah dari status tiket.
-10. **Serah terima:** setelah QC lolos dan tagihan lunas, Admin mencatat penerima dan pengakuan pelanggan. Tiket menjadi **Selesai** dan garansi dibuat.
-11. **Klaim garansi:** Pelanggan memilih garansi yang tercatat dan menjelaskan masalah. Sistem memberikan pemeriksaan kelayakan awal; Admin membuat keputusan akhir dengan alasan. Klaim yang disetujui dapat menghasilkan tiket servis lanjutan.
-12. **Pemantauan:** Pemilik melihat ringkasan operasional, analitik, dan laporan dari kumpulan data yang sama.
+## 3. Alur satu tiket sampai klaim
 
 ```mermaid
 flowchart TD
-    A[Login sesuai peran] --> B[Admin menerima perangkat dan membuat tiket]
-    B --> C[Teknisi mengisi diagnosis]
-    C --> D[Admin menerbitkan estimasi]
-    D --> E{Pelanggan menyetujui estimasi?}
-    E -- Tidak --> F[Estimasi ditolak; proses perbaikan berhenti]
-    E -- Ya --> G[Teknisi melakukan perbaikan]
-    G --> H[QC memeriksa perangkat]
-    H -- Gagal --> I[Catat alasan dan kembalikan ke teknisi]
-    I --> G
-    H -- Lolos --> J[Tiket siap diambil]
-    J --> K[Admin mencatat pembayaran]
-    K --> L{Pembayaran lunas?}
-    L -- Belum --> K
-    L -- Ya --> M[Admin mencatat serah terima]
-    M --> N[Tiket selesai dan garansi dibuat]
-    N --> O[Pelanggan melihat riwayat dan dapat mengajukan klaim]
-    O --> P[Admin meninjau klaim]
-    P --> Q{Klaim disetujui?}
-    Q -- Ya --> R[Buat tiket servis garansi terkait]
-    Q -- Tidak --> S[Catat penolakan beserta alasan]
+  A[Konsultasi lisan dan persetujuan lingkup awal] --> B[Admin catat pelanggan, perangkat, kondisi, aksesori, keluhan]
+  B --> C[Tiket dan teknisi ditetapkan]
+  C --> D[Teknisi diagnosis; pilih komponen dari katalog]
+  D --> E[Admin terbitkan estimasi versi dan target]
+  E --> F[Pelanggan verifikasi referensi/HP dan tinjau]
+  F --> G{Setuju?}
+  G -- Tidak --> H[Catat alasan; atur pengembalian perangkat]
+  G -- Ya --> I{Komponen tersedia?}
+  I -- Tidak --> J[Menunggu stok; ETA menampilkan waktu tunggu]
+  J --> K[Admin catat penerimaan dan mutasi]
+  K --> L[Reservasi komponen]
+  I -- Ya --> L
+  L --> M[Teknisi perbaiki; catat part aktual]
+  M --> N[QC checklist]
+  N --> O{Lulus?}
+  O -- Tidak --> M
+  O -- Ya --> P[Admin catat pembayaran]
+  P --> Q{Lunas?}
+  Q -- Belum --> P
+  Q -- Ya --> R[Serah terima dan garansi]
+  R --> S[QR invoice untuk klaim]
+  S --> T[Admin tinjau; Pemilik putus pengecualian]
 ```
 
-## 7. Status dan aturan bisnis
+Keputusan berbeda pada setiap gerbang: konsultasi awal secara lisan, persetujuan estimasi pelanggan, dan approval pengecualian oleh Pemilik. Pekerjaan tidak dimulai sebelum estimasi disetujui. Reservasi stok dibuat sesudah persetujuan; stok kurang menahan pekerjaan sampai barang diterima.
 
-**Status tiket:** Diterima, Dalam Inspeksi, Menunggu Estimasi, Menunggu Persetujuan, Estimasi Ditolak, Menunggu Suku Cadang, Dalam Perbaikan, Menunggu QC, QC Gagal, Siap Diambil, Selesai, atau Dibatalkan.
+## 4. Perubahan yang sudah diterapkan pada prototype
 
-**Status pembayaran:** Belum Dibayar, Dibayar Sebagian, atau Lunas. **Status klaim:** Diajukan, Ditinjau, Disetujui, Ditolak, Dalam Perbaikan, atau Selesai.
+| Area | Perubahan yang ada di `site/` | Batas sekarang |
+|---|---|---|
+| UI dan layout | Tema merah-hijau, pola form/kontrol lebih seragam, navigasi detail tiket mengikuti menu induk | Perlu uji konsistensi semua layar pada device sebenarnya |
+| Dashboard | KPI dan grafik interaktif untuk volume servis dan pembayaran menurut periode | Nilainya berasal dari data browser lokal |
+| Tabel | Nomor baris, pencarian/filter, sortir, ukuran 10/15/25/50/75/100/Semua, rentang data, tombol halaman, aksi icon | Akses/aksi lintas role masih simulasi frontend |
+| Intake dan master servis | Persetujuan lisan, pilihan jenis servis, tarif/durasi/garansi, data layanan terkait | Master disimpan pada browser, belum tersinkron |
+| Diagnosis dan estimasi | Pilih suku cadang dari persediaan, harga acuan, durasi dari master, total estimasi, portal keputusan | Verifikasi hanya referensi dan nomor HP; bukan OTP/token produksi |
+| Persediaan | Biaya perolehan vs harga acuan, stok tersedia/dipesan/minimum, penerimaan, mutasi, alokasi, penggunaan dan retur | Belum ada gudang/pemasok atau purchase order terintegrasi |
+| QC | Checklist terpilih dari master layanan, semua item wajib lulus untuk keputusan lulus, kegagalan kembali ke teknisi | Template masih demo dan perlu disahkan teknisi |
+| Pembayaran/handover | Pembayaran bertahap, serah terima setelah QC dan lunas, garansi sesuai master servis | Pembayaran tidak memakai payment gateway |
+| Klaim/pesan | QR invoice mengarahkan ke alur klaim; draf estimasi/siap diambil dapat disalin | tawk.to belum mengirim otomatis; kanal masih manual |
 
-1. Diagnosis harus tersedia sebelum estimasi formal diterbitkan.
-2. Perbaikan normal hanya boleh dimulai setelah estimasi disetujui.
-3. Estimasi yang ditolak tidak boleh masuk ke pekerjaan normal.
-4. Pekerjaan yang selesai harus melalui QC; teknisi tidak dapat melewati pemeriksaan.
-5. QC gagal memerlukan alasan dan mengembalikan pekerjaan ke teknisi tanpa menghapus riwayat lama.
-6. Serah terima mensyaratkan QC lolos dan seluruh tagihan dibayar.
-7. Garansi baru tercatat setelah serah terima berhasil.
-8. Klaim harus terhubung ke garansi; masa garansi adalah pemeriksaan kelayakan awal, bukan keputusan otomatis.
-9. Setiap perubahan penting dicatat pada aktivitas tiket.
-10. Status tiket, status pembayaran, dan status klaim tetap terpisah.
+## 5. Diagram dan model data
 
-## 8. Rancangan data
+Dokumen desain yang diselaraskan ke flow versi 2.0:
 
-Rancangan ringkas menggunakan 12 entitas: `pelanggan`, `pengguna`, `perangkat`, `tiket_servis`, `diagnosis`, `estimasi`, `aktivitas_tiket`, `pekerjaan_perbaikan`, `pemeriksaan_qc`, `pembayaran`, `garansi`, dan `klaim_garansi`.
+- [UML SERASI](Draft-Final-SERASI/UML-SERASI.md): use case lima role, activity end-to-end, sequence persetujuan estimasi, sequence klaim QR, dan class diagram.
+- [ERD Mermaid SERASI](Draft-Final-SERASI/ERD-Mermaid-SERASI.md): entitas serta relasi master servis, estimasi/keputusan, stok, QC, pembayaran, handover, garansi, dan klaim.
+- [LRS SERASI](Draft-Final-SERASI/LRS-SERASI.md): tabel, field, PK/FK, kardinalitas, dan aturan integritas target.
+- [Draf final](Draft-Final-SERASI/Draf-Final-Sistem-SERASI.md): kebijakan, RACI, flow, status, dan form.
 
-- [ERD Chen dengan atribut oval](ERD-Chen-SERASI.md)
-- [LRS (Logical Record Structure)](LRS-SERASI.md)
-- [Skema MySQL 8/MariaDB](Skema-MySQL-SERASI.sql)
+ERD/LRS merupakan model backend yang direncanakan. DDL MySQL lama di folder `outputs/` belum memuat seluruh model v2. Jangan menggunakannya untuk deployment sebelum dimigrasikan.
 
-Perincian stok suku cadang, item QC, invoice terpisah, serah terima terpisah, serta lampiran foto belum menjadi tabel tersendiri pada rancangan ringkas.
+## 6. Batas dan kebutuhan berikutnya
 
-## 9. Metode pengembangan Prototype
+Saat ini aplikasi berupa frontend statis dan menyimpan data di `localStorage`. Pengguna dapat melakukan demo berganti role pada browser yang sama, tetapi browser/perangkat berbeda tidak melihat perubahan bersama. Portal referensi+HP, QR invoice statis, dan draf pesan tidak cukup sebagai keamanan atau notifikasi produksi.
 
-Pengembangan menggunakan siklus iteratif berikut:
-
-1. **Komunikasi kebutuhan:** identifikasi masalah dan kebutuhan Admin, Teknisi, QC, Pemilik, serta Pelanggan.
-2. **Perencanaan cepat:** pilih modul inti, data contoh, aturan proses, dan skenario evaluasi.
-3. **Desain cepat:** buat alur sistem, rancangan layar, ERD, LRS, dan struktur navigasi.
-4. **Pembuatan prototype:** implementasikan layar dan interaksi utama menggunakan data lokal.
-5. **Evaluasi pengguna:** minta pengguna mencoba skenario normal dan skenario pengecualian.
-6. **Perbaikan prototype:** kumpulkan umpan balik, perbaiki alur/antarmuka, lalu evaluasi ulang.
-7. **Pengembangan lanjutan:** setelah rancangan disetujui, tambahkan backend, database, keamanan, dan pengujian integrasi.
-
-Skenario evaluasi meliputi servis normal, estimasi ditolak, QC gagal dan perbaikan ulang, pembayaran sebagian, serta klaim garansi.
-
-## 10. Akun untuk menjalankan prototype
-
-Login merupakan simulasi frontend. Masukkan akun secara manual; seluruh akun memakai kata sandi `serasi2026`.
-
-| Peran | Email |
-|---|---|
-| Admin | `maya@serasi.id` |
-| Teknisi | `rizky@serasi.id` |
-| QC | `nadia@serasi.id` |
-| Pemilik | `bima@serasi.id` |
-| Pelanggan | `andi@serasi.id` |
-
-Pelanggan dapat mendaftarkan perangkat pada **Perangkat Saya**. Data simulasi tersimpan di `localStorage` browser.
-
-Untuk berganti peran, keluar dari akun lalu masuk menggunakan email peran lain. Data tersimpan pada local storage browser yang sedang digunakan; perubahan tidak tersinkron otomatis dengan browser pengguna lain.
-
-## 11. Batasan dan pengembangan berikutnya
-
-Prototype cocok untuk demonstrasi alur dan validasi antarmuka. Akun tidak diverifikasi server, data browser dapat diubah pengguna, dan database MySQL pada dokumen belum terhubung. Tahap implementasi berikutnya perlu autentikasi dan otorisasi sisi server, database aktif, pencatatan transaksi yang aman, penyimpanan file, serta pengujian akses pelanggan.
-
-## 12. Berkas proyek
-
-- Prototype lokal: `outputs/repairflow/dist/index.html`
-- PRD: `PRD-SERASI.md`
-- ERD Chen dan rancangan data: `ERD-Chen-SERASI.md`
-- LRS: `LRS-SERASI.md`
-- DDL database: `Skema-MySQL-SERASI.sql`
+Agar alur benar-benar end-to-end untuk bisnis nyata, SERASI masih membutuhkan API dan database bersama, otorisasi server, OTP atau token portal yang aman, validasi transaksi stok/pembayaran, penyimpanan lampiran, integrasi tawk.to, serta uji kasus penuh pada seluruh role. Tarif master, cakupan garansi, ETA pemasok, dan aturan approval perlu disahkan pusat servis.

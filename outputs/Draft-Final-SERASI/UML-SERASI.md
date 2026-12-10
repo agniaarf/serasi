@@ -1,8 +1,10 @@
-# UML SERASI
+# UML SERASI End-to-End
 
-Diagram ini mengikuti alur di [Draf Final Sistem SERASI](Draf-Final-Sistem-SERASI.md) dan struktur pada [LRS SERASI](LRS-SERASI.md). Pelanggan adalah aktor eksternal yang mengakses QR, bukan role login.
+**Versi 2.0 · 10 Desember 2026**
 
-## 1. Use case per role
+Diagram ini menjelaskan alur yang dituju untuk satu tiket SERASI. Prototype sudah menggambarkan sebagian alur di `site/`, tetapi masih berjalan di browser dengan `localStorage`; notifikasi tawk.to belum terkirim otomatis dan autentikasi QR/OTP aman memerlukan backend. Definisi tabel target ada di [LRS SERASI](LRS-SERASI.md) dan hubungan entitas di [ERD Mermaid SERASI](ERD-Mermaid-SERASI.md).
+
+## 1. Use case menurut role
 
 ```mermaid
 flowchart LR
@@ -11,194 +13,221 @@ flowchart LR
   T((Teknisi))
   Q((QC))
   O((Pemilik))
-  C((Pelanggan - eksternal))
+  C((Pelanggan eksternal))
 
-  subgraph S[ Sistem SERASI ]
-    U1([Kelola akun dan hak akses])
-    U2([Atur brand, kategori, checklist, dan ambang])
-    U3([Tinjau audit dan override darurat])
-    U4([Cari atau daftar pelanggan/perangkat])
-    U5([Catat intake dan buat tiket])
-    U6([Tugaskan tiket dan terbitkan estimasi])
-    U7([Kelola pemasok, stok, dan pembelian])
-    U8([Tinjau klaim garansi])
-    U9([Diagnosis dan rekomendasi teknis])
-    U10([Catat perbaikan dan suku cadang])
-    U11([Lakukan inspeksi QC])
-    U12([Catat tagihan, pembayaran, dan handover])
-    U13([Pantau laporan operasional])
-    U14([Setujui pengecualian bisnis])
-    U15([Buka QR, lihat ringkasan, ajukan klaim])
+  subgraph S[SERASI]
+    U1([Kelola akun, hak akses, brand, dan konfigurasi])
+    U2([Kelola master servis dan checklist QC])
+    U3([Cari pelanggan/perangkat dan catat intake])
+    U4([Buat dan tugaskan tiket])
+    U5([Buat diagnosis dan pilih komponen persediaan])
+    U6([Terbitkan estimasi dan target selesai])
+    U7([Tinjau, setujui, atau tolak estimasi])
+    U8([Terima, reservasi, pakai, dan retur stok])
+    U9([Catat pekerjaan dan percobaan ulang])
+    U10([Jalankan checklist dan putuskan QC])
+    U11([Catat pembayaran dan serah terima])
+    U12([Lihat paspor servis dan status pekerjaan])
+    U13([Ajukan klaim melalui QR invoice])
+    U14([Tinjau klaim dan buat tiket garansi])
+    U15([Pantau analitik dan laporan])
+    U16([Setujui pengecualian bisnis])
+    U17([Tinjau audit dan override sistem])
   end
 
   SA --- U1
   SA --- U2
-  SA --- U3
-  SA --- U4
-  SA --- U5
-  SA --- U6
-  SA --- U7
-  SA --- U8
-  SA --- U9
-  SA --- U10
-  SA --- U11
-  SA --- U12
-  SA --- U13
-  SA --- U14
+  SA --- U17
+  A --- U3
   A --- U4
-  A --- U5
   A --- U6
-  A --- U7
   A --- U8
-  A --- U12
+  A --- U11
+  A --- U14
+  T --- U5
   T --- U9
-  T --- U10
-  Q --- U11
-  O --- U13
-  O --- U14
-  C --- U15
+  Q --- U10
+  O --- U15
+  O --- U16
+  C --- U7
+  C --- U12
+  C --- U13
+  U3 -. membuat .-> U4
+  U5 -. menjadi dasar .-> U6
+  U6 -. memerlukan keputusan .-> U7
+  U7 -. setuju membuka .-> U8
+  U8 -. membuka pekerjaan .-> U9
+  U9 -. dikirim ke .-> U10
+  U10 -. lolos membuka .-> U11
+  U11 -. mengaktifkan .-> U12
+  U12 -. garansi memberi akses .-> U13
+  U13 -. ditinjau .-> U14
 ```
 
-Super Admin memiliki akses teknis penuh, tetapi tugas rutin tetap dilakukan role operasional. Approval bisnis memerlukan peminta dan approver berbeda.
-
-## 2. Activity servis dan klaim
+## 2. Activity diagram satu siklus servis dan garansi
 
 ```mermaid
 flowchart TD
-  A([Mulai]) --> B[ konsultasi lisan dan kesepakatan di luar sistem ]
-  B --> C[Admin mencari pelanggan dan perangkat]
-  C --> D{Data sudah ada?}
-  D -- Ya --> E[Pilih data yang cocok]
-  D -- Tidak --> F[Daftarkan pelanggan/perangkat]
-  E --> G[Catat kondisi, keluhan, aksesori, bukti]
-  F --> G
-  G --> H[Buat tiket dan tugaskan Teknisi]
-  H --> I[Diagnosis dan estimasi durasi/komponen]
-  I --> J[Admin terbitkan estimasi]
-  J --> K{Lingkup/biaya berubah material?}
-  K -- Ya --> L[Admin hubungi pelanggan; catat hasil lisan dan versi baru]
-  K -- Tidak --> M[Periksa ketersediaan stok]
-  L --> M
-  M --> N{Komponen tersedia?}
-  N -- Tidak --> O[Ajukan pembelian dan catat perkiraan tiba]
-  O --> P{Melewati ambang?}
-  P -- Ya --> R[Pemilik setujui/tolak pengecualian]
-  P -- Tidak --> S[Admin proses pembelian rutin]
-  R -- Setuju --> S
-  R -- Tolak --> X([Tinjau ulang jadwal/lingkup])
-  S --> T[Terima barang dan alokasikan stok]
-  T --> U[Teknisi mulai percobaan perbaikan]
-  N -- Ya --> U
-  U --> V[Catat kerja, waktu, komponen, dan bukti]
-  V --> W[QC isi checklist aktif]
-  W --> Y{QC lolos?}
-  Y -- Tidak --> Z[Catat alasan; tiket Ulang]
-  Z --> U
-  Y -- Ya --> AA[Admin terbitkan tagihan]
-  AA --> AB[Catat pembayaran penuh/sebagian]
-  AB --> AC{Tagihan lunas?}
-  AC -- Tidak --> AB
-  AC -- Ya --> AD[Admin serah terima]
-  AD --> AE[Buat garansi dan QR]
-  AE --> AF{Pelanggan mengajukan klaim?}
-  AF -- Tidak --> AG([Selesai])
-  AF -- Ya --> AH[QR: verifikasi referensi/kontak dan kirim bukti]
-  AH --> AI[Admin periksa kelayakan, cakupan, dan riwayat]
-  AI --> AJ{Pengecualian goodwill?}
-  AJ -- Ya --> AK[Pemilik memberi keputusan]
-  AJ -- Tidak --> AL[Admin memberi keputusan dan alasan]
-  AK --> AM{Disetujui?}
-  AL --> AM
-  AM -- Tidak --> AN[Tampilkan alasan penolakan]
-  AM -- Ya --> AO[Buat tiket Garansi yang merujuk klaim]
-  AN --> AG
-  AO --> AG
+  A([Mulai]) --> B[Admin konsultasi dan catat persetujuan lingkup awal]
+  B --> C[Cari pelanggan/perangkat atau daftarkan data]
+  C --> D[Catat kondisi, aksesori, keluhan, foto, prioritas, dan teknisi]
+  D --> E[Buat tiket; menu Tiket Servis membuka detail tiket]
+  E --> F[Teknisi mendiagnosis dan memilih layanan/komponen dari master]
+  F --> G[Admin terbitkan estimasi berversi beserta biaya dan ETA]
+  G --> H[Pelanggan verifikasi referensi dan nomor HP pada portal]
+  H --> I{Pelanggan setuju?}
+  I -- Tidak --> J[Catat alasan; Admin atur pengembalian perangkat]
+  J --> Z([Selesai tanpa perbaikan])
+  I -- Ya --> K{Komponen tersedia?}
+  K -- Ya --> L[Reservasi komponen dan tetapkan target]
+  K -- Tidak --> M[Tiket menunggu komponen; ETA memasukkan waktu tunggu]
+  M --> N[Admin terima stok dan catat mutasi]
+  N --> L
+  L --> O[Teknisi mulai percobaan perbaikan]
+  O --> P[Catat tindakan, durasi, hasil uji, dan part aktual]
+  P --> Q[QC isi checklist master servis dan catatan akhir]
+  Q --> R{Semua pemeriksaan lulus?}
+  R -- Tidak --> S[Simpan kegagalan dan alasan QC]
+  S --> O
+  R -- Ya --> T[Admin catat pembayaran penuh atau sebagian]
+  T --> U{Saldo lunas?}
+  U -- Belum --> T
+  U -- Ya --> V[Catat nama penerima dan serah terima]
+  V --> W[Buat garansi sesuai master servis dan QR invoice]
+  W --> X[Pelanggan ajukan klaim dan lampiran melalui portal]
+  X --> Y[Admin meninjau; Pemilik memutus pengecualian goodwill]
+  Y --> AA{Klaim diterima?}
+  AA -- Tidak --> AB[Catat alasan dan beri status klaim]
+  AA -- Ya --> AC[Buat tiket garansi yang tertaut ke klaim asal]
+  AB --> Z
+  AC --> Z
 ```
 
-## 3. Sequence pengajuan klaim lewat QR
+Alur ini membedakan tiga keputusan: persetujuan lingkup lisan saat intake, persetujuan estimasi setelah diagnosis, dan approval pengecualian bisnis oleh Pemilik. Ketiganya bukan status yang sama.
+
+## 3. Sequence persetujuan estimasi
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor Admin
+  actor Teknisi
+  participant S as SERASI
+  actor Pelanggan
+  participant Stok as Persediaan
+
+  Admin->>S: Buat tiket setelah konsultasi awal
+  Teknisi->>S: Simpan diagnosis, rekomendasi, durasi, dan komponen
+  S-->>Admin: Tarif master, harga komponen, stok, dan checklist terkait
+  Admin->>S: Terbitkan estimasi versi N dan ETA
+  S-->>Pelanggan: Sediakan halaman tinjau estimasi
+  Pelanggan->>S: Masukkan referensi tiket/invoice dan nomor HP
+  S-->>Pelanggan: Tampilkan diagnosis, rincian biaya, dan target
+  alt Pelanggan menolak
+    Pelanggan->>S: Simpan alasan/pertanyaan
+    S->>S: Status menjadi Estimasi Ditolak; simpan kronologi
+    Admin->>Pelanggan: Atur pengembalian melalui kanal layanan
+  else Pelanggan setuju
+    Pelanggan->>S: Setujui estimasi
+    S->>Stok: Periksa ketersediaan dan reservasi komponen
+    alt Stok tersedia
+      Stok-->>S: Reservasi berhasil
+      S-->>Teknisi: Pekerjaan siap dimulai
+    else Stok kurang
+      Stok-->>Admin: Komponen perlu diterima/dibeli
+      S->>S: Simpan status Menunggu Komponen dan perbarui ETA
+      Admin->>Stok: Catat penerimaan
+      Stok-->>Teknisi: Komponen siap dialokasikan
+    end
+  end
+```
+
+Dalam prototype lokal, portal dan penyimpanan berada di browser yang sama. Produksi memerlukan API, penyimpanan bersama, verifikasi pelanggan, dan mekanisme tautan sekali pakai/token yang aman.
+
+## 4. Sequence QR klaim garansi
 
 ```mermaid
 sequenceDiagram
   autonumber
   actor P as Pelanggan
   participant QR as Portal QR
-  participant D as Data Garansi
+  participant D as SERASI dan data servis
   actor A as Admin
   actor O as Pemilik
-  participant T as Alur Tiket
+  participant T as Tiket garansi
 
-  P->>QR: Pindai QR invoice
-  QR->>P: Minta verifikasi kontak dan referensi
-  P->>QR: Kirim kode verifikasi, nomor invoice/garansi
-  QR->>D: Cocokkan token, kontak, dan hak akses
-  D-->>QR: Ringkasan aman, periode, cakupan
-  QR-->>P: Tampilkan ringkasan servis dan status garansi
-  P->>QR: Isi tanggal masalah, keluhan, dan bukti
-  QR->>D: Simpan klaim berstatus Diajukan
-  QR-->>P: Tampilkan nomor klaim
-  A->>D: Buka klaim dan periksa tiket/bukti/cakupan
-  D-->>A: Tampilkan kelayakan awal dan riwayat
-  alt Klaim rutin
-    A->>D: Catat keputusan dan alasan
-  else Klaim goodwill
-    A->>O: Ajukan pengecualian beserta alasan/bukti
-    O->>D: Setujui atau tolak; tersimpan di audit
+  P->>QR: Pindai QR pada invoice
+  QR->>P: Minta referensi garansi/invoice dan verifikasi kontak
+  P->>QR: Kirim referensi, nomor HP, keluhan, tanggal, bukti
+  QR->>D: Cocokkan referensi dan simpan klaim
+  D-->>P: Beri nomor klaim dan status penerimaan
+  A->>D: Periksa tiket asal, masa/cakupan, bukti, dan riwayat
+  alt Klaim dalam kebijakan
+    A->>D: Catat keputusan beserta alasan
+  else Meminta goodwill/pengecualian
+    A->>O: Ajukan permintaan dengan alasan/bukti
+    O->>D: Setujui atau tolak; simpan audit
   end
-  alt Klaim ditolak
-    D-->>QR: Simpan alasan penolakan
-    QR-->>P: Tampilkan hasil peninjauan
-  else Klaim disetujui
-    A->>T: Buat tiket jenis Garansi dengan klaim_garansi_id
-    T->>D: Kaitkan tiket baru ke klaim
-    D-->>QR: Perbarui status dan nomor tiket lanjutan
-    QR-->>P: Tampilkan progres klaim
+  alt Ditolak
+    D-->>P: Tampilkan hasil dan alasan
+  else Disetujui
+    A->>T: Buat tiket servis garansi
+    T->>D: Simpan tautan ke klaim asal
+    D-->>P: Tampilkan tiket lanjutan
   end
 ```
 
-Pemeriksaan masa berlaku hanya bahan tinjauan awal. Keputusan akhir dicatat petugas, tidak disimpulkan otomatis oleh QR.
+Prototype menyiapkan draf pesan untuk dikirim manual melalui tawk.to atau kanal yang disepakati. Pesan tidak dikirim otomatis.
 
-## 4. Class diagram domain inti
+## 5. Class diagram domain inti
 
 ```mermaid
 classDiagram
   direction LR
-  class Peran { +id; +kode; +nama; +aktif }
-  class HakAkses { +id; +kode; +nama; +modul }
-  class PeranHakAkses { +id; +peran_id; +hak_akses_id }
-  class Pengguna { +id; +peran_id; +nama; +email; +kata_sandi_hash; +aktif }
+  class Pengguna { +id; +nama; +email; +peran; +aktif }
   class Pelanggan { +id; +nama; +telepon; +email }
-  class Perangkat { +id; +pelanggan_id; +kategori_perangkat_id; +merek; +model; +nomor_seri }
-  class TiketServis { +id; +nomor_tiket; +pelanggan_id; +perangkat_id; +teknisi_id; +klaim_garansi_id; +status; +prioritas }
-  class Diagnosis { +id; +tiket_servis_id; +teknisi_id; +versi; +temuan_pemeriksaan }
-  class Estimasi { +id; +tiket_servis_id; +diagnosis_id; +versi; +total; +status }
-  class PekerjaanPerbaikan { +id; +tiket_servis_id; +diagnosis_id; +percobaan_ke; +status }
-  class PemeriksaanQC { +id; +pekerjaan_perbaikan_id; +template_qc_id; +pemeriksa_id; +hasil }
-  class Tagihan { +id; +nomor_invoice; +tiket_servis_id; +estimasi_id; +total; +status_pembayaran }
-  class Pembayaran { +id; +tagihan_id; +jumlah; +metode; +status; +dibayar_pada }
-  class Garansi { +id; +nomor_garansi; +tiket_servis_id; +tanggal_mulai; +tanggal_berakhir; +status }
-  class KlaimGaransi { +id; +nomor_klaim; +garansi_id; +status; +hasil_kelayakan; +alasan_keputusan }
-  class PermintaanApproval { +id; +jenis; +peminta_id; +approver_id; +status; +alasan }
-  class MutasiStok { +id; +suku_cadang_id; +jenis_mutasi; +jumlah; +terjadi_pada }
+  class Perangkat { +id; +pelanggan_id; +kategori; +merek; +model; +nomor_seri }
+  class MasterServis { +id; +nama; +kategori; +tarif_jasa; +durasi_jam; +garansi_hari; +aktif }
+  class TemplateQC { +id; +kategori; +versi; +aktif }
+  class ItemChecklistQC { +id; +template_qc_id; +nama; +wajib }
+  class Teknisi { +id; +nama; +spesialisasi }
+  class TiketServis { +id; +nomor_tiket; +service_id; +status; +prioritas; +eta }
+  class Diagnosis { +id; +tiket_id; +teknisi_id; +temuan; +rekomendasi; +durasi }
+  class Estimasi { +id; +tiket_id; +versi; +total; +keputusan; +diputuskan_pada; +alasan }
+  class DetailEstimasi { +id; +estimasi_id; +item_id; +jumlah; +harga_satuan }
+  class ItemPersediaan { +id; +sku; +nama; +harga_pokok; +harga_jual; +stok; +minimum }
+  class MutasiStok { +id; +item_id; +ticket_id; +jenis; +jumlah; +referensi }
+  class Pekerjaan { +id; +tiket_id; +percobaan; +teknisi_id; +catatan; +status }
+  class PemakaianKomponen { +id; +pekerjaan_id; +item_id; +jumlah; +status }
+  class PemeriksaanQC { +id; +pekerjaan_id; +checklist; +hasil; +catatan }
+  class Pembayaran { +id; +tiket_id; +jumlah; +metode; +tanggal }
+  class SerahTerima { +id; +tiket_id; +penerima; +tanggal }
+  class Garansi { +id; +tiket_id; +mulai; +berakhir; +cakupan }
+  class Klaim { +id; +garansi_id; +status; +keluhan; +alasan_keputusan }
 
-  Peran "1" --> "0..*" Pengguna : memberi role
-  Peran "1" --> "0..*" PeranHakAkses
-  HakAkses "1" --> "0..*" PeranHakAkses
+  Teknisi --|> Pengguna
   Pelanggan "1" --> "0..*" Perangkat : memiliki
-  Pelanggan "1" --> "0..*" TiketServis : terdaftar pada
-  Perangkat "1" --> "0..*" TiketServis : memiliki riwayat
-  Pengguna "0..1" --> "0..*" TiketServis : teknisi aktif
-  TiketServis "1" --> "0..*" Diagnosis : versi
-  Diagnosis "1" --> "0..*" Estimasi : menjadi dasar
-  TiketServis "1" --> "0..*" Estimasi : memiliki
-  TiketServis "1" --> "0..*" PekerjaanPerbaikan : percobaan
-  PekerjaanPerbaikan "1" --> "0..*" PemeriksaanQC : diperiksa
-  TiketServis "1" --> "0..1" Tagihan : ditagihkan
-  Tagihan "1" --> "0..*" Pembayaran : menerima
-  TiketServis "1" --> "0..1" Garansi : menghasilkan setelah handover
-  Garansi "1" --> "0..*" KlaimGaransi : menjadi dasar
-  KlaimGaransi "0..1" --> "0..1" TiketServis : membuat tiket garansi
-  Pengguna "1" --> "0..*" PermintaanApproval : mengajukan
-  Pengguna "0..1" --> "0..*" PermintaanApproval : memutuskan
+  Pelanggan "1" --> "0..*" TiketServis : mengajukan
+  Perangkat "1" --> "0..*" TiketServis : riwayat
+  TiketServis "0..*" --> "0..1" MasterServis : memilih jenis servis
+  MasterServis "0..*" --> "0..1" TemplateQC : memakai checklist default
+  TemplateQC "1" --> "1..*" ItemChecklistQC : memuat item
+  TiketServis "1" --> "0..*" Diagnosis : diperiksa
+  Teknisi "1" --> "0..*" Diagnosis : mencatat
+  TiketServis "1" --> "0..*" Estimasi : memiliki versi
+  Estimasi "1" --> "1..*" DetailEstimasi : merinci
+  ItemPersediaan "0..1" --> "0..*" DetailEstimasi : komponen
+  ItemPersediaan "1" --> "0..*" MutasiStok : berubah oleh
+  TiketServis "1" --> "0..*" MutasiStok : reservasi/pakai
+  TiketServis "1" --> "0..*" Pekerjaan : percobaan
+  Pekerjaan "1" --> "0..*" PemakaianKomponen : mencatat
+  ItemPersediaan "1" --> "0..*" PemakaianKomponen : digunakan
+  Pekerjaan "1" --> "0..*" PemeriksaanQC : diperiksa
+  TiketServis "1" --> "0..*" Pembayaran : dibayar
+  TiketServis "1" --> "0..1" SerahTerima : diserahkan
+  TiketServis "1" --> "0..1" Garansi : menghasilkan
+  Garansi "1" --> "0..*" Klaim : menjadi dasar
+  Klaim "0..1" --> "0..1" TiketServis : membuat tiket garansi
 ```
 
-Class diagram menunjukkan objek inti, bukan seluruh kolom. Definisi field lengkap ada di LRS. Tidak ada proses persetujuan estimasi pelanggan maupun relasi langsung tiket ke tiket.
+Class diagram ini menunjukkan model target backend. `Estimasi.keputusan` menyimpan hasil persetujuan pelanggan per versi; `MasterServis` dan `ItemPersediaan` menjadi sumber rekomendasi dan nilai acuan. Detail kolom lengkap dan aturan constraint dijabarkan pada LRS. Tidak ada relasi tiket ke dirinya sendiri.

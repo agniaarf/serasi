@@ -1,7 +1,7 @@
 # Logical Record Structure (LRS) SERASI
 
-**Sumber acuan:** [Draf Final Sistem SERASI](Draf-Final-Sistem-SERASI.md)
-**Status:** model logis untuk validasi akademik; belum menjadi DDL produksi.
+**Sumber acuan:** [Draf Final Sistem SERASI](Draf-Final-Sistem-SERASI.md), versi 2.0
+**Status:** model logis target untuk validasi akademik; belum menjadi DDL produksi atau database yang terhubung ke prototype.
 
 ## 1. Konvensi
 
@@ -22,8 +22,11 @@
 | Peran — Pengguna | 1:N | `pengguna.peran_id` |
 | Peran — Hak Akses | N:M | Direalisasikan melalui tabel penghubung `peran_hak_akses` (dua relasi 1:N). |
 | Pelanggan — Perangkat | 1:N | `perangkat.pelanggan_id` |
+| Kategori — Master Servis | 1:N | `jenis_servis.kategori_perangkat_id` nullable untuk jenis umum |
 | Pelanggan — Tiket | 1:N | `tiket_servis.pelanggan_id` |
 | Perangkat — Tiket | 1:N | `tiket_servis.perangkat_id` |
+| Master Servis — Tiket | 1:N | `tiket_servis.jenis_servis_id` nullable untuk kasus khusus |
+| Master Servis — Suku Cadang saran | N:1 | `jenis_servis.item_saran_id` nullable; komponen saran tidak otomatis digunakan |
 | Pengguna (Teknisi) — Tiket | 1:N | `tiket_servis.teknisi_id` nullable sebelum penugasan. |
 | Tiket — Diagnosis | 1:N | Versi diagnosis tersimpan; versi unik per tiket |
 | Diagnosis — Estimasi | 1:N | Estimasi merujuk diagnosis sumber |
@@ -32,9 +35,13 @@
 | Tiket — Pekerjaan Perbaikan | 1:N | Satu baris per percobaan |
 | Pekerjaan — Pemakaian Suku Cadang | 1:N | Catatan jumlah aktual per komponen |
 | Suku Cadang — Mutasi Stok | 1:N | Buku mutasi append-only |
+| Tiket — Reservasi Stok | 1:N | Reservasi aktif dibuat setelah estimasi disetujui. |
+| Estimasi — Keputusan Pelanggan | 1:0..1 per versi | Disimpan pada kolom keputusan di baris estimasi; tidak memakai tabel keputusan terpisah. |
+| Tiket — Draf Notifikasi Pelanggan | 1:N | Jejak pesan; kanal tawk.to belum otomatis pada prototype. |
 | Pemasok — Permintaan Pembelian | 1:N | `pemasok_id` nullable sampai pemasok dipilih. |
 | Permintaan Pembelian — Detail Pembelian | 1:N | Baris komponen/kuantitas |
 | Template QC — Item Template | 1:N | Versi checklist per kategori |
+| Jenis Servis — Template QC | N:1 | `jenis_servis.template_qc_id` opsional |
 | Pekerjaan — Pemeriksaan QC | 1:N | Setiap inspeksi terkait satu percobaan |
 | Pemeriksaan QC — Hasil Item | 1:N | Hasil setiap butir checklist |
 | Tiket — Tagihan | 1:1 | Maksimal satu tagihan final per tiket; dibuat setelah QC lolos. |
@@ -124,6 +131,22 @@ Setiap tabel di bawah menampilkan kolom, tipe, kunci, kewajiban isi, dan aturan 
 | `nama` | `VARCHAR(80)` | UK | Wajib | — |
 | `aktif` | `BOOLEAN` | — | Wajib | — |
 
+#### `jenis_servis`
+
+| Field | Tipe | Kunci | Isi | Aturan / referensi |
+|---|---|---|---|---|
+| `id` | `BIGINT` | PK | — | — |
+| `kode` | `VARCHAR(40)` | UK | Wajib | — |
+| `nama` | `VARCHAR(140)` | — | Wajib | — |
+| `kategori_perangkat_id` | `BIGINT` | FK | Opsional | FK → `kategori_perangkat.id`; NULL untuk jenis umum |
+| `tarif_jasa_standar` | `DECIMAL(14,2)` | — | Wajib | CHECK: >= 0 |
+| `durasi_standar_jam` | `DECIMAL(6,2)` | — | Wajib | CHECK: > 0 |
+| `garansi_standar_hari` | `SMALLINT UNSIGNED` | — | Wajib | CHECK: >= 0 |
+| `item_saran_id` | `BIGINT` | FK | Opsional | FK → `suku_cadang.id`; saran bukan pemakaian aktual |
+| `template_qc_id` | `BIGINT` | FK | Opsional | FK → `template_qc.id` |
+| `aktif` | `BOOLEAN` | — | Wajib | Arsipkan; jangan hapus jika sudah dipakai tiket |
+| `dibuat_pada` | `DATETIME` | — | Wajib | — |
+
 #### `pelanggan`
 
 | Field | Tipe | Kunci | Isi | Aturan / referensi |
@@ -161,12 +184,18 @@ Setiap tabel di bawah menampilkan kolom, tipe, kunci, kewajiban isi, dan aturan 
 | `pelanggan_id` | `BIGINT` | FK | Wajib | FK → `pelanggan.id` |
 | `perangkat_id` | `BIGINT` | FK | Wajib | FK → `perangkat.id` |
 | `teknisi_id` | `BIGINT` | FK | Opsional | FK → `pengguna.id` |
+| `jenis_servis_id` | `BIGINT` | FK | Opsional | FK → `jenis_servis.id`; NULL untuk kasus khusus |
 | `diterima_oleh_id` | `BIGINT` | FK | Wajib | FK → `pengguna.id` |
 | `klaim_garansi_id` | `BIGINT` | FK | Opsional | Unik; FK → `klaim_garansi.id` |
-| `jenis_servis` | `VARCHAR(20)` | — | Wajib | CHECK: Umum, Garansi |
-| `status` | `VARCHAR(20)` | — | Wajib | CHECK: Diterima, Diagnosis, Stok, Perbaikan, QC, Ulang, Siap, Selesai, Batal |
+| `jenis_tiket` | `VARCHAR(20)` | — | Wajib | CHECK: Umum, Garansi |
+| `status` | `VARCHAR(32)` | — | Wajib | Diterima, Diagnosis, MenungguPersetujuan, EstimasiDitolak, MenungguStok, Perbaikan, QC, Ulang, Siap, Selesai, Batal |
 | `prioritas` | `VARCHAR(20)` | — | Wajib | CHECK: Rendah, Normal, Tinggi, Mendesak |
 | `keluhan` | `TEXT` | — | Wajib | — |
+| `catatan_konsultasi` | `TEXT` | — | Opsional | Catatan persetujuan lisan lingkup awal |
+| `persetujuan_lisan` | `BOOLEAN` | — | Wajib | Harus TRUE sebelum intake dibuat |
+| `tarif_jasa_snapshot` | `DECIMAL(14,2)` | — | Opsional | Snapshot master saat intake/estimasi |
+| `durasi_snapshot_jam` | `DECIMAL(6,2)` | — | Opsional | Snapshot master; dapat diperbarui setelah diagnosis |
+| `garansi_snapshot_hari` | `SMALLINT UNSIGNED` | — | Opsional | Snapshot jenis servis untuk handover |
 | `kondisi_saat_diterima` | `TEXT` | — | Wajib | — |
 | `aksesori_diterima` | `TEXT` | — | Opsional | — |
 | `tanggal_diterima` | `DATETIME` | — | Wajib | — |
@@ -174,7 +203,7 @@ Setiap tabel di bawah menampilkan kolom, tipe, kunci, kewajiban isi, dan aturan 
 | `dibuat_pada` | `DATETIME` | — | Wajib | — |
 | `diperbarui_pada` | `DATETIME` | — | Wajib | — |
 | — | — | — | — | CHECK(pelanggan_id cocok dengan pemilik perangkat_id) |
-| — | — | — | — | CHECK(jenis_servis = Garansi tepat bila klaim_garansi_id terisi) |
+| — | — | — | — | CHECK(jenis_tiket = Garansi tepat bila klaim_garansi_id terisi) |
 
 #### `lampiran_tiket`
 
@@ -223,6 +252,10 @@ Setiap tabel di bawah menampilkan kolom, tipe, kunci, kewajiban isi, dan aturan 
 | `target_selesai` | `DATE` | — | Opsional | — |
 | `syarat_ketentuan` | `TEXT` | — | Opsional | — |
 | `status` | `VARCHAR(16)` | — | Wajib | CHECK: Draf, Terbit, Revisi, Batal |
+| `keputusan_pelanggan` | `VARCHAR(16)` | — | Wajib | CHECK: Menunggu, Disetujui, Ditolak; terpisah dari status dokumen |
+| `metode_keputusan` | `VARCHAR(24)` | — | Opsional | CHECK: Portal, Manual; manual perlu bukti/aktivitas |
+| `diputuskan_pada` | `DATETIME` | — | Opsional | Waktu keputusan per versi |
+| `alasan_keputusan` | `TEXT` | — | Opsional | Wajib jika estimasi ditolak |
 | `diterbitkan_oleh_id` | `BIGINT` | FK | Wajib | FK → `pengguna.id` |
 | `diterbitkan_pada` | `DATETIME` | — | Wajib | — |
 | — | — | — | — | UK(tiket_servis_id, versi) |
@@ -266,6 +299,8 @@ Setiap tabel di bawah menampilkan kolom, tipe, kunci, kewajiban isi, dan aturan 
 | `satuan` | `VARCHAR(24)` | — | Wajib | — |
 | `harga_pokok` | `DECIMAL(14,2)` | — | Wajib | CHECK: harga_pokok >= 0 |
 | `harga_estimasi` | `DECIMAL(14,2)` | — | Wajib | CHECK: harga_estimasi >= 0 |
+| `stok_fisik` | `DECIMAL(10,2)` | — | Wajib | Saldo/cached value; mutasi menjadi sumber jejak |
+| `stok_dipesan` | `DECIMAL(10,2)` | — | Wajib | Reservasi aktif; tidak melebihi saldo fisik |
 | `stok_minimum` | `DECIMAL(10,2)` | — | Wajib | CHECK: stok_minimum >= 0 |
 | `aktif` | `BOOLEAN` | — | Wajib | — |
 
@@ -341,11 +376,25 @@ Setiap tabel di bawah menampilkan kolom, tipe, kunci, kewajiban isi, dan aturan 
 | `suku_cadang_id` | `BIGINT` | FK | Wajib | FK → `suku_cadang.id` |
 | `permintaan_pembelian_id` | `BIGINT` | FK | Opsional | FK → `permintaan_pembelian.id` |
 | `pekerjaan_perbaikan_id` | `BIGINT` | FK | Opsional | FK → `pekerjaan_perbaikan.id` |
+| `tiket_servis_id` | `BIGINT` | FK | Opsional | FK → `tiket_servis.id`; reservasi/retur |
 | `jenis_mutasi` | `VARCHAR(16)` | — | Wajib | CHECK: Masuk, Alokasi, Pakai, Lepas, Retur, Koreksi |
 | `jumlah` | `DECIMAL(10,2)` | — | Wajib | CHECK: jumlah > 0 |
 | `alasan` | `TEXT` | — | Wajib | — |
 | `pelaku_id` | `BIGINT` | FK | Wajib | FK → `pengguna.id` |
 | `terjadi_pada` | `DATETIME` | — | Wajib | — |
+
+#### `reservasi_stok`
+
+| Field | Tipe | Kunci | Isi | Aturan / referensi |
+|---|---|---|---|---|
+| `id` | `BIGINT` | PK | — | — |
+| `tiket_servis_id` | `BIGINT` | FK | Wajib | FK → `tiket_servis.id` |
+| `suku_cadang_id` | `BIGINT` | FK | Wajib | FK → `suku_cadang.id` |
+| `jumlah` | `DECIMAL(10,2)` | — | Wajib | CHECK: jumlah > 0 |
+| `status` | `VARCHAR(16)` | — | Wajib | CHECK: Aktif, Dipakai, Dilepas, Diretur |
+| `direservasi_oleh_id` | `BIGINT` | FK | Wajib | FK → `pengguna.id` |
+| `direservasi_pada` | `DATETIME` | — | Wajib | Hanya sesudah estimasi disetujui |
+| `ditutup_pada` | `DATETIME` | — | Opsional | — |
 
 ### 3.5 Pemeriksaan kualitas
 
@@ -482,6 +531,21 @@ Setiap tabel di bawah menampilkan kolom, tipe, kunci, kewajiban isi, dan aturan 
 | `ukuran_byte` | `BIGINT` | — | Wajib | CHECK: ukuran_byte > 0 |
 | `diunggah_pada` | `DATETIME` | — | Wajib | — |
 
+#### `notifikasi_pelanggan`
+
+| Field | Tipe | Kunci | Isi | Aturan / referensi |
+|---|---|---|---|---|
+| `id` | `BIGINT` | PK | — | — |
+| `dibuat_oleh_id` | `BIGINT` | FK | Opsional | FK → `pengguna.id`; NULL bila dibuat otomatis |
+| `tiket_servis_id` | `BIGINT` | FK | Opsional | FK → `tiket_servis.id` |
+| `klaim_garansi_id` | `BIGINT` | FK | Opsional | FK → `klaim_garansi.id` |
+| `jenis_pesan` | `VARCHAR(32)` | — | Wajib | Estimasi, Status, SiapDiambil, Klaim |
+| `kanal` | `VARCHAR(24)` | — | Wajib | ManualTawkTo, Email, WhatsApp |
+| `isi_pesan` | `TEXT` | — | Wajib | — |
+| `status` | `VARCHAR(16)` | — | Wajib | Draf, Disalin, Terkirim, Gagal |
+| `dibuat_pada` | `DATETIME` | — | Wajib | — |
+| `terkirim_pada` | `DATETIME` | — | Opsional | Hanya terisi saat integrasi kanal tersedia |
+
 ### 3.7 Persetujuan dan audit
 
 #### `permintaan_approval`
@@ -524,8 +588,11 @@ Setiap tabel di bawah menampilkan kolom, tipe, kunci, kewajiban isi, dan aturan 
 
 - `pengaturan_sistem` berisi satu konfigurasi untuk satu instalasi bisnis; bukan tabel tenant multi-bisnis.
 - Pencarian pelanggan memakai indeks. Admin meninjau kandidat sebelum membuat pelanggan baru; nama/telepon tidak dipaksa unik.
-- Tidak ada tabel persetujuan estimasi pelanggan. Perubahan lingkup dicatat sebagai aktivitas dan versi estimasi baru setelah komunikasi lisan.
-- Stok tersedia dihitung dari mutasi dan alokasi aktif; perubahan kuantitas selalu menghasilkan mutasi stok beralasan.
+- Keputusan pelanggan disimpan per versi estimasi. Persetujuan lisan saat intake tidak menggantikan keputusan atas harga/komponen hasil diagnosis.
+- Perbaikan dan reservasi komponen hanya dibuka setelah estimasi disetujui.
+- Stok tersedia dihitung dari saldo fisik dikurangi reservasi aktif; setiap perubahan kuantitas menghasilkan mutasi beralasan.
+- Tarif, durasi, cakupan, dan garansi master disalin menjadi snapshot pada estimasi/tiket agar perubahan master tidak mengubah riwayat.
+- Prototype menyimpan reservasi dan pesan di browser lokal; LRS menjabarkan tabel target backend yang ternormalisasi.
 - Template QC berversi agar hasil lama tetap dapat ditafsirkan saat checklist diperbarui.
 - Tiket garansi baru mengisi `tiket_servis.klaim_garansi_id`; tabel tiket tidak memiliki FK ke tiket lain.
 

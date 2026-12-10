@@ -1,5 +1,7 @@
 # ERD Chen SERASI — satu diagram lengkap
 
+> **Arsip versi 1.0.** Diagram ini memakai model ringkas 12 entitas dan tidak merepresentasikan master servis, keputusan estimasi, reservasi/mutasi persediaan, atau draf komunikasi versi end-to-end. Rujuk ERD aktif pada [paket rancangan versi 2.0](Draft-Final-SERASI/ERD-Mermaid-SERASI.md); jangan gunakan diagram ini sebagai ERD terbaru.
+
 **SERASI — Sistem Informasi Servis dan Garansi Elektronik**
 
 Diagram tunggal ini memuat 12 entitas, seluruh atribut, relasi, dan kardinalitas. Persegi panjang = entitas; oval = atribut; belah ketupat = relasi. `PK` menandai primary key dan `FK` menandai foreign key. Kardinalitas memakai notasi yang umum: **1:1** (one-to-one) dan **1:N** (one-to-many). Model saat ini tidak memiliki relasi many-to-many langsung; proses berulang dimodelkan melalui entitas seperti diagnosis, pekerjaan perbaikan, QC, pembayaran, dan klaim.
