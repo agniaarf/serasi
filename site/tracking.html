@@ -91,9 +91,21 @@ function render() {
       subtitle: `Tagihan ${t.kode} · ${rp(calc.total)}`,
       codeText: 'QRIS-SERASI-' + t.kode,
       onDetected: () => {
-        bayarTiket(raw.id, { metode: 'QRIS', uangDiterima: calc.total, userId: null });
-        toast('Pembayaran QRIS berhasil! Otomatis lunas di Kasir & COA SERASI.', 'green');
-        render();
+        const res = bayarTiket(raw.id, { metode: 'QRIS', uangDiterima: calc.total, userId: null });
+        const m = modal(`
+          <div style="text-align:center;padding:8px 0">
+            <div style="width:56px;height:56px;border-radius:50%;background:var(--green-soft);color:var(--green);display:grid;place-items:center;margin:0 auto 12px;font-size:28px;font-weight:800">✓</div>
+            <h2 style="color:var(--green);margin-bottom:4px">Pembayaran QRIS Berhasil!</h2>
+            <div class="small muted" style="margin-bottom:14px">Otomatis lunas &amp; tercatat di Kasir &amp; COA SERASI</div>
+            <div class="card" style="text-align:left;background:var(--bg);margin-bottom:14px">
+              <div class="line-item"><span>No. Invoice</span><b class="mono">${res.inv.no}</b></div>
+              <div class="line-item"><span>Metode</span><span class="badge green">QRIS</span></div>
+              <div class="line-item"><span>Waktu</span><span>${fmtDT(res.inv.tanggalBayar)}</span></div>
+              <div class="line-item total"><span>Total Dibayar</span><span style="color:var(--green)">${rp(res.inv.total)}</span></div>
+            </div>
+            <button class="btn block" id="qris-next">Lanjut ke Tracking &amp; Garansi →</button>
+          </div>`);
+        $('#qris-next', m.el).onclick = () => { m.close(); render(); };
       }
     });
   };

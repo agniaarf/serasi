@@ -269,7 +269,25 @@ mountShell({
           $('#pay-go', m.el).onclick = () => {
             if (pm.value === 'Cash' && Number(pin.value) < inv.total) { toast('Uang diterima kurang dari total tagihan!', 'red'); return; }
             const res = bayarTiket(tiketId, { metode: pm.value, uangDiterima: pin.value, userId: user.id });
-            m.close(); toast(`Lunas via ${res.inv.metode}! ${res.kembali ? 'Kembalian ' + rp(res.kembali) : ''}`, 'green'); paintKasir();
+            m.close();
+            const okM = modal(`
+              <div style="text-align:center;padding:8px 0">
+                <div style="width:56px;height:56px;border-radius:50%;background:var(--green-soft);color:var(--green);display:grid;place-items:center;margin:0 auto 12px;font-size:28px;font-weight:800">✓</div>
+                <h2 style="color:var(--green);margin-bottom:4px">Pembayaran Berhasil!</h2>
+                <div class="small muted" style="margin-bottom:14px">Invoice lunas &amp; tercatat otomatis di Shift Kasir &amp; COA</div>
+                <div class="card" style="text-align:left;background:var(--bg);margin-bottom:14px">
+                  <div class="line-item"><span>No. Invoice</span><b class="mono">${res.inv.no}</b></div>
+                  <div class="line-item"><span>Metode</span><span class="badge green">${res.inv.metode}</span></div>
+                  ${res.kembali > 0 ? `<div class="line-item"><span>Kembalian Cash</span><b>${rp(res.kembali)}</b></div>` : ''}
+                  <div class="line-item"><span>Waktu</span><span>${fmtDT(res.inv.tanggalBayar)}</span></div>
+                  <div class="line-item total"><span>Total Lunas</span><span style="color:var(--green)">${rp(res.inv.total)}</span></div>
+                </div>
+                <div style="display:flex;gap:8px">
+                  <button class="btn secondary" style="flex:1" id="ok-stay">Tutup</button>
+                  <a class="btn" style="flex:1" href="cs.html?v=serah-terima">Lanjut ke Serah Terima →</a>
+                </div>
+              </div>`);
+            $('#ok-stay', okM.el).onclick = () => { okM.close(); paintKasir(); };
           };
         }
       }
