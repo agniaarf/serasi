@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SERASI | Terima Unit</title><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<script src="js/data.js"></script><script src="js/app.js"></script>
+<script>
+mountShell({ role: 'CS', active: 'terima', title: 'Terima Unit & Buat Tiket', subtitle: 'Catat keluhan customer, cetak struk dan QR', render(main, user) {
+  const d = T();
+  main.innerHTML = `
+  <div class="grid-2">
+    <form class="card" id="f">
+      <h2 style="margin-bottom:14px">Data servis</h2>
+      <div class="form-grid">
+        <div class="full"><label>Jenis tiket</label>
+          <div class="seg" id="seg"><button type="button" data-j="Servis Baru" class="on">Servis Baru</button><button type="button" data-j="Klaim Garansi" id="seg-klaim" disabled>Klaim Garansi</button></div>
+          <div class="muted small" id="seg-hint" style="margin-top:6px">Klaim Garansi aktif otomatis jika unit punya garansi servis yang masih berlaku.</div>
+        </div>
+        <div><label>SN / IMEI (opsional untuk servis reguler)</label><input id="imei" placeholder="mis. 3568 2211 0045 987"></div>
+        <div><label>Kategori perangkat</label><select id="kp"><option>HP</option><option>Laptop</option><option>PC</option></select></div>
+        <div><label>Nama customer</label><input id="nama" required></div>
+        <div><label>No. HP</label><input id="hp" required placeholder="08xx-xxxx-xxxx"></div>
+        <div><label>Merek</label><input id="merek" required></div>
+        <div><label>Model</label><input id="model" required></div>
+        <div class="full"><label>Kategori servis</label><select id="kat">${d.kategori.filter(k => k.statusAktif !== false).map(k => `<option value="${k.id}">${esc(k.nama)} (garansi ${k.garansiHari} hari, SLA ${k.slaJam} jam)</option>`).join('')}</select></div>
+        <div class="full"><label>Keluhan</label><textarea id="keluhan" required placeholder="Jelaskan keluhan customer"></textarea></div>
+      </div>
+      <div style="margin-top:16px;display:flex;gap:10px"><button class="btn" type="submit">Simpan & Cetak Struk</button><button class="btn secondary" type="reset" id="reset">Bersihkan</button></div>
+    </form>
+    <div class="card" id="riwayat"><h2>Riwayat unit</h2><p class="muted">Isi SN/IMEI untuk melihat riwayat servis dan garansi aktif unit.</p></div>
+  </div>`;
+
+  let jenis = 'Servis Baru', garansi = null, found = null;
+  const setJenis = j => { jenis = j; $$('#seg button').forEach(b => b.classList.toggle('on', b.dataset.j === j)); };
+  $$('#seg button').forEach(b => b.onclick = () => { if (!b.disabled) setJenis(b.dataset.j); });
+
+  function cekImei() {
+    $$('#kat option[data-inactive]').forEach(o => o.remove());
+    const v = $('#imei').value.trim();
+    found = v ? d.perangkat.find(p => p.imei === v) : null;
+    garansi = found ? garansiAktif(found.id) : null;
+    const kl = $('#seg-klaim');
+    kl.disabled = !garansi;
+    if (!garansi && jenis === 'Klaim Garansi') setJenis('Servis Baru');
+    const box = $('#riwayat');
+    if (!v) { box.innerHTML = '<h2>Riwayat unit</h2><p class="muted">Isi SN/IMEI untuk melihat riwayat servis dan garansi aktif unit.</p>'; return; }
+    if (!found) { box.innerHTML = '<h2>Riwayat unit</h2><div class="alert amber">Unit belum pernah diservis. Data customer dan unit akan dibuat baru.</div>'; return; }
+    const pel = by(d.pelanggan, found.pelangganId);
+    $('#nama').value = pel.nama; $('#hp').value = pel.hp; $('#merek').value = found.merek; $('#model').value = found.model; $('#kp').value = found.kategori;
+    const riw = d.tiket.filter(t => t.perangkatId === found.id).sort((a, b) => b.masuk.localeCompare(a.masuk));
+    let g = '<div class="alert amber">Tidak ada garansi servis aktif. Tiket baru akan menjadi servis berbayar.</div>';
+    if (garansi) {
+      const asal = by(d.tiket, garansi.tiketId);
+      g = `<div class="alert green"><b>Garansi servis aktif</b><br>Dari tiket ${asal.kode}, berlaku sampai ${fmtD(garansi.berakhir)} (sisa ${sisaHari(garansi)} hari).<br>Cakupan: ${esc(garansi.cakupan)}</div>`;
+    }
+    box.innerHTML = `<h2>Riwayat unit</h2><div class="muted small" style="margin:4px 0 12px">${esc(found.merek)} ${esc(found.model)} milik ${esc(pel.nama)}</div>${g}
+      <h3 style="margin:10px 0 6px">Riwayat servis</h3>
+      ${riw.length ? riw.map(t => `<div class="line-item"><span><b>${t.kode}</b><br><span class="muted small">${fmtD(t.masuk)} · ${esc(by(d.kategori, t.kategoriId).nama)}</span></span>${statusBadge(t.status)}</div>`).join('') : '<p class="muted">Belum ada riwayat.</p>'}`;
+    if (garansi) {
+      const katId = by(d.tiket, garansi.tiketId).kategoriId;
+      const sel = $('#kat');
+      if (!sel.querySelector(`option[value="${katId}"]`)) {
+        const kOrig = by(d.kategori, katId);
+        if (kOrig) {
+          const opt = document.createElement('option');
+          opt.value = kOrig.id;
+          opt.dataset.inactive = '1';
+          opt.textContent = `${kOrig.nama} (nonaktif - garansi ${kOrig.garansiHari} hari, SLA ${kOrig.slaJam} jam)`;
+          sel.appendChild(opt);
+        }
+      }
+      sel.value = katId;
+    }
+  }
+  $('#imei').addEventListener('input', cekImei);
+  $('#reset').addEventListener('click', () => setTimeout(() => { setJenis('Servis Baru'); cekImei(); }, 0));
+
+  $('#f').addEventListener('submit', e => {
+    e.preventDefault();
+    const t = buatTiket({
+      nama: $('#nama').value.trim(), hp: $('#hp').value.trim(), merek: $('#merek').value.trim(), model: $('#model').value.trim(),
+      kategoriPerangkat: $('#kp').value, imei: $('#imei').value.trim(), kategoriId: Number($('#kat').value),
+      jenis, keluhan: $('#keluhan').value.trim(), csId: user.id
+    });
+    const v = tiketView(t);
+    const m = modal(`<div class="struk">
+      <div class="brand" style="color:var(--dark);justify-content:center"><img src="assets/serasi-logo.svg" alt="SERASI" style="width:32px;height:32px;display:block">SERASI</div>
+      <h2>Struk penerimaan unit</h2>
+      <div class="qr">${qrSvg('serasi.id/t/' + t.token, 150)}</div>
+      <div class="mono"><b>${t.kode}</b></div>
+      <div class="badge ${t.jenis === 'Klaim Garansi' ? 'green' : 'dark'}" style="margin:8px 0">${t.jenis}</div>
+      <dl class="kv" style="text-align:left;margin-top:10px">
+        <dt>Customer</dt><dd>${esc(v.pelanggan.nama)}</dd>
+        <dt>Unit</dt><dd>${esc(v.perangkat.merek)} ${esc(v.perangkat.model)}</dd>
+        <dt>Keluhan</dt><dd>${esc(t.keluhan)}</dd>
+        <dt>Masuk</dt><dd>${fmtDT(t.masuk)}</dd>
+        <dt>Batas SLA</dt><dd>${fmtDT(t.sla)}</dd>
+      </dl>
+      <div class="alert green" style="margin-top:12px;text-align:left">Notifikasi WhatsApp "Unit Diterima" terkirim ke ${esc(v.pelanggan.hp)}.</div>
+      <div class="no-print" style="display:flex;gap:8px;margin-top:8px"><button class="btn secondary" style="flex:1" onclick="window.print()">Cetak</button><button class="btn" style="flex:1" id="go">Lihat Daftar Tiket</button></div>
+    </div>`, { onClose: () => location.href = 'cs-tiket.html' });
+    $('#go', m.el).onclick = () => location.href = 'cs-tiket.html';
+    toast('Tiket ' + t.kode + ' dibuat', 'green');
+  });
+}});
+</script>
+</body></html>

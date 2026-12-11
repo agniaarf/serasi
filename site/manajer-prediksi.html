@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SERASI | Prediksi Sparepart</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+<script>
+mountShell({
+  role: 'Manajer',
+  active: 'prediksi',
+  title: 'Prediksi Kebutuhan Sparepart (DSS)',
+  subtitle: 'Analisis rule-based pemakaian 30 hari terakhir dan lead time supplier',
+  render(main) {
+    const preds = hitungPrediksiSparepart();
+    const critical = preds.filter(r => r.restock);
+
+    function buildSummaryText() {
+      const tgl = fmtD(DB.get().meta.now);
+      if (!critical.length) {
+        return `SERASI — Ringkasan Stok Sparepart (${tgl})\nSemua sparepart dalam kondisi aman. Tidak ada item restock segera.`;
+      }
+      const lines = critical.map((r, i) =>
+        `${i + 1}. [${r.kode}] ${r.nama} | Stok: ${r.stok} | Avg: ${r.avgHarian.toFixed(2)}/hr | Habis: ${r.hariHabis.toFixed(1)} hr (Lead ${r.lead} hr) => Rekomendasi Order: ${r.rekomendasiQty} unit`
+      );
+      return `SERASI — Rekomendasi Restock Sparepart (${tgl})\n` + lines.join('\n');
+    }
+
+    function copyTextFallback(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+      ta.remove();
+      return ok;
+    }
+
+    main.innerHTML = `
+      <div class="alert green" style="margin-bottom:16px">
+        <b>Formula DSS Rule-Based (30 Hari Terakhir):</b>
+        <div class="small" style="margin-top:4px">
+          <code>avgHarian = SUM(qty 30 hari) / 30</code> &middot;
+          <code>hariHabis = stok / avgHarian</code> &middot;
+          <b>Kritis</b> jika <code>hariHabis &lt; lead_time_hari</code> &middot;
+          <code>rekomendasiQty = ceil(avgHarian * (lead_time + 14) - stok)</code>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span class="badge ${critical.length ? 'red' : 'green'}">${critical.length} Item Perlu Restock Segera</span>
+          <span class="badge gray">${preds.length} Total SKU Sparepart</span>
+        </div>
+        <button class="btn" id="btn-salin-restock">Salin Rekomendasi Restock</button>
+      </div>
+
+      <div class="card" style="padding:0;overflow:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Kode</th>
+              <th>Nama Sparepart</th>
+              <th>Stok</th>
+              <th>Rata-rata/Hari</th>
+              <th>Estimasi Hari Habis</th>
+              <th>Lead Time (hari)</th>
+              <th>Rekomendasi Qty</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${preds.map(r => {
+              const estHabis = Number.isFinite(r.hariHabis) ? `${r.hariHabis.toFixed(1)} hari` : '&infin;';
+              return `
+                <tr class="${r.restock ? 'row-critical' : ''}">
+                  <td class="mono"><b>${esc(r.kode)}</b></td>
+                  <td><b>${esc(r.nama)}</b></td>
+                  <td><b>${r.stok}</b></td>
+                  <td>
+                    <div>${r.avgHarian.toFixed(2)} / hr</div>
+                    <div class="small muted">${r.total30Hari} unit (30 hr)</div>
+                  </td>
+                  <td><b>${estHabis}</b></td>
+                  <td>${r.lead} hari</td>
+                  <td>${r.restock ? `<b>${r.rekomendasiQty} unit</b>` : '<span class="muted">-</span>'}</td>
+                  <td>${r.restock ? '<span class="badge red">Restock Segera</span>' : '<span class="badge green">Aman</span>'}</td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    $('#btn-salin-restock', main).onclick = async () => {
+      const text = buildSummaryText();
+      let copied = false;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        try {
+          await navigator.clipboard.writeText(text);
+          copied = true;
+        } catch (_) {
+          copied = copyTextFallback(text);
+        }
+      } else {
+        copied = copyTextFallback(text);
+      }
+
+      if (copied) {
+        toast('Rekomendasi restock disalin', 'green');
+      } else {
+        modal(`
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+            <h2>Salin Rekomendasi Restock</h2>
+            <button class="btn ghost" data-close>Tutup</button>
+          </div>
+          <textarea readonly style="min-height:140px">${esc(text)}</textarea>
+          <div style="margin-top:12px;text-align:right"><button class="btn" data-close>Selesai</button></div>
+        `);
+        toast('Rekomendasi restock disalin', 'green');
+      }
+    };
+  }
+});
+</script>
+</body>
+</html>

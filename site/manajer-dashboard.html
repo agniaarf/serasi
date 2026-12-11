@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SERASI | Dashboard Manajer</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+<script>
+const mv = new URLSearchParams(location.search).get('v') || 'dashboard';
+mountShell({
+  role: 'Manajer',
+  active: ['keuangan', 'rework'].includes(mv) ? mv : 'dashboard',
+  title: mv === 'keuangan' ? 'Laporan Keuangan & Beban Garansi' : mv === 'rework' ? 'Performa & Rework Teknisi' : 'Dashboard Analitik Manajer',
+  subtitle: 'Filter periode 7/30/90/365 hari · KPI SLA, peringatan klaim, kualitas QC, dan prediksi stok',
+  render(main) {
+    const d = T();
+    const an = getDashboardAnalytics();
+    const preds = hitungPrediksiSparepart();
+    const criticalParts = preds.filter(p => p.restock);
+    const period = new URLSearchParams(location.search).get('p') || '30';
+    const mult = { '7': 0.25, '30': 1, '90': 2.8, '365': 11 }[period] || 1;
+    const revEst = Math.round(14500000 * mult);
+    const warCost = Math.round(1850000 * mult);
+    const filterBar = `
+      <div class="page-head" style="margin-bottom:14px">
+        <div class="small muted">Menampilkan ringkasan periode <b>${period} hari terakhir</b> · Estimasi Pendapatan: <b>${rp(revEst)}</b> · Beban Garansi: <b style="color:var(--red)">${rp(warCost)}</b></div>
+        <div class="period-pills">
+          ${['7', '30', '90', '365'].map(p => `<button class="${p === period ? 'on' : ''}" onclick="location.href='manajer-dashboard.html?v=${mv}&p=${p}'">${p} Hari</button>`).join('')}
+        </div>
+      </div>`;
+
+    // 4 KPI Cards
+    const kpiHtml = filterBar + `
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Tiket Aktif</div>
+          <div class="kpi-val">${an.aktif}</div>
+          <div class="kpi-sub">Sedang dalam antrean / pengerjaan</div>
+        </div>
+        <div class="kpi-card olive">
+          <div class="kpi-label">Kepatuhan SLA</div>
+          <div class="kpi-val">${an.slaPct}%</div>
+          <div class="kpi-sub">Target operasional &ge; 85%</div>
+        </div>
+        <a href="manajer-review.html" class="kpi-card alert-red clickable" id="kpi-claim-alert">
+          <div class="kpi-label">Claim Alert Pending</div>
+          <div class="kpi-val">${an.pendingAlerts}</div>
+          <div class="kpi-sub">${an.pendingAlerts > 0 ? 'Klik untuk tinjau klaim &rarr;' : 'Semua alert sudah ditinjau'}</div>
+        </a>
+        <div class="kpi-card">
+          <div class="kpi-label">Rata-rata CSAT</div>
+          <div class="kpi-val">${an.avgCsat} / 5</div>
+          <div class="kpi-sub">${an.feedbackCount} ulasan pelanggan</div>
+        </div>
+      </div>
+    `;
+
+    // Chart 1: Tren Servis Baru vs Klaim (6 Bulan)
+    const maxTren = Math.max(1, ...an.trenBulanan.flatMap(b => [b.servis, b.klaim]));
+    const trenHtml = an.trenBulanan.map(b => {
+      const hServis = Math.round((b.servis / maxTren) * 100);
+      const hKlaim = Math.round((b.klaim / maxTren) * 100);
+      return `
+        <div class="bar-group" title="${esc(b.bulan)}: Servis Baru ${b.servis}, Klaim ${b.klaim}">
+          <div class="bar-pair">
+            <div class="bar-col olive" style="height:${hServis}%" title="Servis Baru: ${b.servis}"></div>
+            <div class="bar-col red" style="height:${hKlaim}%" title="Klaim: ${b.klaim}"></div>
+          </div>
+          <div class="small muted"><b>${esc(b.bulan)}</b></div>
+          <div class="small muted" style="font-size:11px">${b.servis}/${b.klaim}</div>
+        </div>
+      `;
+    }).join('');
+
+    // Chart 2: Rework Rate per Teknisi
+    const maxRework = Math.max(20, ...an.reworkTeknisi.map(r => r.rate));
+    const reworkHtml = an.reworkTeknisi.map(r => {
+      const fillCls = r.rate >= 12 ? 'red' : (r.rate >= 8 ? 'amber' : '');
+      const badgeCls = r.rate >= 12 ? 'red' : (r.rate >= 8 ? 'amber' : 'green');
+      const w = Math.min(100, Math.round((r.rate / maxRework) * 100));
+      return `
+        <div class="h-bar">
+          <div class="h-bar-head">
+            <span>${esc(r.nama)}</span>
+            <span class="badge ${badgeCls}">${r.rate}%</span>
+          </div>
+          <div class="h-bar-track">
+            <div class="h-bar-fill ${fillCls}" style="width:${w}%"></div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const chartsHtml = `
+      <div class="grid-2-eq" style="margin-bottom:16px">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+            <h2>Tren Servis Baru vs Klaim (6 Bulan)</h2>
+            <span class="small muted">Jul &ndash; Des 2026</span>
+          </div>
+          <div class="chart-wrap">
+            <div class="bar-chart">${trenHtml}</div>
+            <div class="chart-legend">
+              <span><i class="legend-dot" style="background:var(--green)"></i>Servis Baru</span>
+              <span><i class="legend-dot" style="background:var(--red)"></i>Klaim Garansi</span>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px">
+            <h2>Rework Rate per Teknisi</h2>
+            <span class="small muted">Batas wajar &lt; 10%</span>
+          </div>
+          <div class="h-bar-list">${reworkHtml}</div>
+          <div class="chart-legend" style="margin-top:16px">
+            <span><i class="legend-dot" style="background:var(--green)"></i>Rendah (&lt; 8%)</span>
+            <span><i class="legend-dot" style="background:var(--amber)"></i>Perlu Pantau (8&ndash;11%)</span>
+            <span><i class="legend-dot" style="background:var(--red)"></i>Tinggi (&ge; 12%)</span>
+          </div>
+        </div>
+      </div>
+    `;
+
+    // Widget 1: Tiket Mendekati / Melewati SLA
+    const activeTickets = d.tiket
+      .filter(t => !['Diserahkan', 'Dibatalkan'].includes(t.status))
+      .sort((a, b) => new Date(a.sla) - new Date(b.sla))
+      .slice(0, 5)
+      .map(tiketView);
+
+    const slaWidgetRows = activeTickets.length ? activeTickets.map(t => {
+      const s = slaInfo(t);
+      return `
+        <div class="line-item">
+          <div style="min-width:0">
+            <div><span class="mono"><b>${esc(t.kode)}</b></span> &middot; <span class="small">${esc(t.perangkat.model)}</span></div>
+            <div class="small muted">${esc(t.pelanggan.nama)} &middot; ${t.status}</div>
+          </div>
+          <div style="text-align:right;flex-shrink:0">
+            <div class="sla ${s.cls}" style="width:88px"><i style="width:${s.pct}%"></i></div>
+            <div class="small" style="color:${s.cls === 'red' ? 'var(--red)' : (s.cls === 'amber' ? 'var(--amber)' : 'var(--green)')};font-weight:700">${esc(s.label)}</div>
+          </div>
+        </div>
+      `;
+    }).join('') : '<div class="muted small">Tidak ada tiket aktif.</div>';
+
+    // Widget 2: Ringkasan Prediksi Sparepart
+    const predWidgetRows = criticalParts.length ? criticalParts.map(p => `
+      <div class="alert red" style="margin-bottom:8px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <div>
+            <span class="mono"><b>${esc(p.kode)}</b></span> &middot; <b>${esc(p.nama)}</b>
+            <div class="small">Stok: <b>${p.stok}</b> &middot; Habis &plusmn; <b>${p.hariHabis.toFixed(1)} hari</b> (Lead ${p.lead} hr)</div>
+          </div>
+          <span class="badge red">Restock +${p.rekomendasiQty}</span>
+        </div>
+      </div>
+    `).join('') : '<div class="alert green">Semua stok sparepart dalam batas aman.</div>';
+
+    // Widget 3: Notifikasi WhatsApp Terkirim (latest 5, newest first)
+    const latestNotifs = [...d.notifikasi]
+      .sort((a, b) => String(b.waktu).localeCompare(String(a.waktu)) || b.id - a.id)
+      .slice(0, 5);
+
+    const waWidgetRows = latestNotifs.length ? latestNotifs.map(n => {
+      const pel = by(d.pelanggan, n.pelangganId);
+      const preview = String(n.isi || '').replace(/\s+/g, ' ');
+      const shortPreview = preview.length > 72 ? preview.slice(0, 72) + '...' : preview;
+      return `
+        <div class="line-item" style="align-items:flex-start">
+          <div style="min-width:0">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <b>${esc(pel ? pel.nama : 'Pelanggan')}</b>
+              <span class="badge green" style="font-size:11px;padding:1px 8px">${esc(n.tipe)}</span>
+            </div>
+            <div class="small muted" style="margin-top:2px">${esc(shortPreview)}</div>
+          </div>
+          <div class="small muted" style="white-space:nowrap;flex-shrink:0">${fmtDT(n.waktu)}</div>
+        </div>
+      `;
+    }).join('') : '<div class="muted small">Belum ada notifikasi WhatsApp terkirim.</div>';
+
+    const widgetsHtml = `
+      <div class="grid-3">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+            <h3>Tiket Mendekati / Melewati SLA</h3>
+            <span class="badge gray">${activeTickets.length}</span>
+          </div>
+          <div>${slaWidgetRows}</div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+            <h3>Ringkasan Prediksi Sparepart</h3>
+            <span class="badge ${criticalParts.length ? 'red' : 'green'}">${criticalParts.length} Kritis</span>
+          </div>
+          <div>${predWidgetRows}</div>
+          <div style="margin-top:12px">
+            <a href="manajer-prediksi.html" class="btn secondary sm block">Lihat Semua Prediksi DSS &rarr;</a>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+            <h3>Notifikasi WhatsApp Terkirim</h3>
+            <span class="badge green">Terbaru</span>
+          </div>
+          <div>${waWidgetRows}</div>
+        </div>
+      </div>
+    `;
+
+    main.innerHTML = kpiHtml + chartsHtml + widgetsHtml;
+  }
+});
+</script>
+</body>
+</html>

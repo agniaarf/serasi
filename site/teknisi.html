@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SERASI | Workbench Teknisi</title><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<script src="js/data.js"></script><script src="js/app.js"></script>
+<script>
+const v = new URLSearchParams(location.search).get('v') || 'dasbor';
+const META = {
+  dasbor: ['Dasbor Teknisi', 'Beban kerja pribadi, SLA mendesak/overdue, target KPI harian, & peringatan Return QC'],
+  'papan-kerja': ['Papan Kerja (Kanban)', 'ClickUp-style Drag & Drop antar status kerja + toggle List/DataTable'],
+  diagnosa: ['Diagnosa', 'Diagnosa kerusakan, penilaian cakupan klaim/void, & upload foto Before/Void'],
+  estimasi: ['Estimasi Biaya', 'Kirim estimasi biaya & pantau persetujuan customer'],
+  sparepart: ['Pemakaian Sparepart', 'Pencatatan & riwayat penggunaan suku cadang per tiket'],
+  'return-qc': ['Unit Return QC', 'Unit gagal QC (Internal Rework) + upload foto After perbaikan ulang'],
+  riwayat: ['Riwayat Perbaikan', 'DataTable seluruh tiket yang telah diselesaikan teknisi']
+};
+const [tTitle, tSub] = META[v] || META.dasbor;
+
+mountShell({
+  role: 'Teknisi',
+  active: META[v] ? v : 'dasbor',
+  title: tTitle,
+  subtitle: tSub,
+  render(main, user) {
+    const COLS = ['Antrean', 'Diagnosa', 'Menunggu Persetujuan', 'Pengerjaan', 'Siap QC'];
+
+    function openWorkModal(tiketId, onDone) {
+      const d = T(), tk = by(d.tiket, tiketId), t = tiketView(tk);
+      const voidItems = d.masterItem.filter(i => i.grupId === 4 && i.statusAktif);
+      const fotos = d.lampiranBukti.filter(l => l.tiketId === tiketId);
+      let foto = null;
+      const m = modal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+          <div><span class="mono"><b>${t.kode}</b></span> · ${statusBadge(t.status)} ${t.returnQc ? '<span class="badge red">Return QC</span>' : ''}</div>
+          <button class="icon-btn" data-close>✕</button>
+        </div>
+        <h2 style="margin-bottom:4px">${esc(t.perangkat.merek)} ${esc(t.perangkat.model)}</h2>
+        <div class="small muted" style="margin-bottom:12px">${esc(t.pelanggan.nama)} · ${esc(t.kategori.nama)} · Keluhan: ${esc(t.keluhan)}</div>
+        <form id="tw-form" class="form-grid">
+          <div class="full"><label>Hasil Diagnosa & Tindakan</label><textarea id="tw-diag" required>${esc(tk.hasilDiagnosa || '')}</textarea></div>
+          ${tk.jenis === 'Klaim Garansi' ? `
+            <div><label>Keputusan Cakupan Garansi</label><select id="tw-cak"><option value="Masuk Cakupan" ${tk.hasilCakupan === 'Masuk Cakupan' ? 'selected' : ''}>Masuk Cakupan (Rp 0)</option><option value="Di Luar Cakupan" ${tk.hasilCakupan === 'Di Luar Cakupan' ? 'selected' : ''}>Di Luar Cakupan (Void → Berbayar)</option></select></div>
+            <div><label>Alasan Void (Master)</label><select id="tw-void"><option value="">— Pilih jika Void —</option>${voidItems.map(a => `<option value="${a.id}">${esc(a.nama)}</option>`).join('')}</select></div>
+          ` : ''}
+          <div><label>Tambah Sparepart (Opsional)</label><select id="tw-sp"><option value="">— Tidak tambah part —</option>${d.sparepart.map(s => `<option value="${s.id}">${esc(s.nama)} (stok ${s.stok} · ${rp(s.jual)})</option>`).join('')}</select></div>
+          <div><label>Estimasi Total Biaya (Rp)</label><input id="tw-est" type="number" value="${tk.estimasi ?? t.kategori.jasa}"></div>
+          <div><label>Tahap Foto Bukti</label><select id="tw-ft"><option>Diagnosa/Before</option><option>Perbaikan/After</option><option>Bukti Void</option></select></div>
+          <div class="full"><label>Upload Foto Bukti (Maksimal 5 Foto)</label><div id="tw-dz"></div></div>
+          ${fotos.length ? `<div class="full"><label>Foto Tersimpan (${fotos.length})</label><div class="photo-grid">${fotos.map(f => `<div class="photo-thumb"><img src="${f.url}" alt=""><span>${esc(f.tahap)}</span></div>`).join('')}</div></div>` : ''}
+          <div class="full" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:8px">
+            <button type="button" class="btn secondary" data-close>Tutup</button>
+            <button type="button" class="btn" id="tw-send-est">Kirim Estimasi (WA)</button>
+            <button type="submit" class="btn danger">Simpan & Kirim ke Siap QC</button>
+          </div>
+        </form>`, { lg: true });
+
+      const spEl = $('#tw-sp', m.el), estEl = $('#tw-est', m.el);
+      spEl.onchange = () => { const sp = by(d.sparepart, Number(spEl.value)); if (sp) estEl.value = t.kategori.jasa + sp.jual; };
+      const twDz = mountDropzone($('#tw-dz', m.el), { max: 5, label: 'Klik atau tarik foto Before / After / Bukti Void' });
+
+      function saveCore() {
+        tk.teknisiId = user.id;
+        tk.hasilDiagnosa = $('#tw-diag', m.el).value.trim();
+        tk.estimasi = Number(estEl.value || 0);
+        const spId = Number(spEl.value);
+        if (spId) {
+          const sp = by(d.sparepart, spId);
+          if (sp && sp.stok > 0) {
+            sp.stok -= 1;
+            tk.sparepart.push({ id: spId, qty: 1 });
+            d.detailSparepart.push({ id: nextId(d.detailSparepart), tiketId: tk.id, sparepartId: spId, qty: 1, hargaSatuan: sp.jual, subtotal: sp.jual, tanggal: iso().slice(0, 10) });
+          }
+        }
+        if (tk.jenis === 'Klaim Garansi') {
+          const cak = $('#tw-cak', m.el).value;
+          tk.hasilCakupan = cak;
+          const kl = d.klaim.find(k => k.tiketKlaimId === tk.id);
+          if (kl) { kl.hasilCakupan = cak; kl.alasanVoidId = Number($('#tw-void', m.el).value) || null; }
+          if (cak === 'Di Luar Cakupan') { tk.jenis = 'Servis Baru'; tk.persetujuan = 'Menunggu'; }
+        }
+        twDz.getFiles().forEach(f => addLampiran(tk.id, user.id, $('#tw-ft', m.el).value, f.name, f.url, tk.hasilDiagnosa));
+      }
+
+      $('#tw-send-est', m.el).onclick = () => {
+        saveCore();
+        tk.status = 'Menunggu Persetujuan'; tk.persetujuan = 'Menunggu';
+        addLog(tk.id, user.id, 'Menunggu Persetujuan', `Estimasi ${rp(tk.estimasi)} dikirim ke customer`);
+        notify(tk.id, 'Estimasi Biaya');
+        addAudit(user.id, 'KIRIM_ESTIMASI', 'tiket_servis', `${tk.kode} estimasi ${rp(tk.estimasi)}`);
+        DB.save(); m.close(); toast(`Estimasi ${tk.kode} dikirim via WhatsApp!`, 'green'); onDone();
+      };
+
+      $('#tw-form', m.el).onsubmit = e => {
+        e.preventDefault(); saveCore();
+        tk.status = 'Siap QC'; tk.returnQc = false;
+        addLog(tk.id, user.id, 'Siap QC', 'Perbaikan selesai, masuk antrean inspeksi QC Independen');
+        addAudit(user.id, 'KIRIM_QC', 'tiket_servis', `${tk.kode} selesai diperbaiki → masuk Antrean QC`);
+        DB.save(); m.close(); toast(`${tk.kode} otomatis masuk ke Antrean Inspeksi QC!`, 'green'); onDone();
+      };
+    }
+
+    // 1. DASBOR TEKNISI (Visual Charts: Donut Kesehatan SLA + Bar Progres vs Return QC)
+    if (v === 'dasbor') {
+      const d = T();
+      const aktif = d.tiket.filter(t => COLS.includes(t.status)).map(tiketView);
+      const retQc = d.tiket.filter(t => t.returnQc).map(tiketView);
+      const done = d.tiket.filter(t => ['Selesai', 'Diserahkan'].includes(t.status) && t.teknisiId === user.id).length;
+      const slaAman = aktif.filter(t => slaInfo(t).cls === 'green').length;
+      const slaWarn = aktif.filter(t => slaInfo(t).cls === 'amber').length;
+      const slaOver = aktif.filter(t => slaInfo(t).cls === 'red').length;
+      const slaDonut = svgDonut([
+        { label: 'SLA Aman', val: slaAman, color: '#647D11' },
+        { label: 'Mendekati Batas', val: slaWarn, color: '#D97706' },
+        { label: 'Overdue', val: slaOver, color: '#D81919' }
+      ], aktif.length, 'Tiket Aktif');
+      const progBar = svgBarChart([
+        { label: 'Antrean & Diagnosa', val: aktif.filter(t => ['Antrean','Diagnosa'].includes(t.status)).length, color: '#D97706' },
+        { label: 'Sedang Pengerjaan', val: aktif.filter(t => t.status === 'Pengerjaan').length, color: '#29351F' },
+        { label: 'Siap Inspeksi QC', val: aktif.filter(t => t.status === 'Siap QC').length, color: '#647D11' },
+        { label: 'Unit Return QC (Rework)', val: retQc.length, color: '#D81919' }
+      ]);
+      main.innerHTML = `
+        <div class="kpi-grid">
+          <div class="kpi-card"><span class="kpi-label">Tiket Aktif Workshop</span><span class="kpi-val">${aktif.length}</span><span class="kpi-sub">Antrean s/d Siap QC</span></div>
+          <div class="kpi-card red"><span class="kpi-label">Unit Return QC</span><span class="kpi-val">${retQc.length}</span><span class="kpi-sub">Prioritas perbaikan ulang</span></div>
+          <div class="kpi-card olive"><span class="kpi-label">Target KPI Harian</span><span class="kpi-val">${done} / 5</span><span class="kpi-sub">${Math.min(100, Math.round(done / 5 * 100))}% tercapai</span></div>
+          <div class="kpi-card amber"><span class="kpi-label">Menunggu Persetujuan</span><span class="kpi-val">${aktif.filter(t => t.status === 'Menunggu Persetujuan').length}</span><span class="kpi-sub">Estimasi di customer</span></div>
+        </div>
+        <div class="grid-2-eq">
+          <div class="card"><h2 style="margin-bottom:14px">Kesehatan SLA Tiket Workshop</h2>${slaDonut}</div>
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><h2>Progres Perbaikan vs Return QC</h2><a class="btn danger sm" href="teknisi.html?v=papan-kerja">Buka Papan Kerja</a></div>
+            ${progBar}
+          </div>
+        </div>`;
+      return;
+    }
+
+    // 2. PAPAN KERJA (ClickUp-style Drag & Drop Kanban + Toggle List/DataTable)
+    if (v === 'papan-kerja') {
+      let mode = 'kanban';
+      function paintPK() {
+        const d = T(), items = d.tiket.filter(t => COLS.includes(t.status)).map(tiketView);
+        main.innerHTML = `
+          <div class="page-head">
+            <div class="small muted">Seret kartu antar kolom untuk mengubah status cepat, atau klik kartu untuk diagnosa/upload foto.</div>
+            <div class="period-pills">
+              <button class="${mode === 'kanban' ? 'on' : ''}" id="m-kb">Kanban Board</button>
+              <button class="${mode === 'list' ? 'on' : ''}" id="m-ls">List / DataTable</button>
+            </div>
+          </div>
+          <div id="pk-view"></div>`;
+        $('#m-kb').onclick = () => { mode = 'kanban'; paintPK(); };
+        $('#m-ls').onclick = () => { mode = 'list'; paintPK(); };
+
+        if (mode === 'kanban') {
+          $('#pk-view').innerHTML = `<div class="kanban">${COLS.map(col => {
+            const list = items.filter(t => t.status === col);
+            return `<div class="kb-col" data-col="${col}">
+              <div class="kb-head"><b>${col}</b><span class="badge ${col === 'Siap QC' ? 'green' : 'dark'}">${list.length}</span></div>
+              ${list.map(t => { const s = slaInfo(t); return `
+                <div class="kb-card ${s.cls === 'red' || t.returnQc ? 'urgent' : ''}" draggable="true" data-id="${t.id}">
+                  <div style="display:flex;justify-content:space-between;align-items:center"><span class="mono small"><b>${t.kode}</b></span>${t.returnQc ? '<span class="badge red">Return QC</span>' : `<span class="badge ${t.jenis === 'Klaim Garansi' ? 'green' : 'gray'}">${t.jenis === 'Klaim Garansi' ? 'Klaim' : 'Servis'}</span>`}</div>
+                  <b>${esc(t.perangkat.merek)} ${esc(t.perangkat.model)}</b>
+                  <div class="small muted">${esc(t.keluhan)}</div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px"><div class="sla ${s.cls}" style="width:74px"><i style="width:${s.pct}%"></i></div><span class="small muted">${s.label}</span></div>
+                </div>`; }).join('')}
+            </div>`;
+          }).join('')}</div>`;
+          let dragId = null;
+          $$('.kb-card', main).forEach(c => {
+            c.ondragstart = () => { dragId = Number(c.dataset.id); };
+            c.onclick = () => openWorkModal(Number(c.dataset.id), paintPK);
+          });
+          $$('.kb-col', main).forEach(colEl => {
+            colEl.ondragover = e => { e.preventDefault(); colEl.classList.add('drag-over'); };
+            colEl.ondragleave = () => colEl.classList.remove('drag-over');
+            colEl.ondrop = e => {
+              e.preventDefault(); colEl.classList.remove('drag-over');
+              if (!dragId) return;
+              const newSt = colEl.dataset.col, tk = by(d.tiket, dragId);
+              if (tk && tk.status !== newSt) {
+                tk.status = newSt; tk.teknisiId = user.id;
+                if (newSt === 'Siap QC') tk.returnQc = false;
+                addLog(tk.id, user.id, newSt, `Status dipindahkan ke ${newSt} via Kanban`);
+                addAudit(user.id, 'KANBAN_MOVE', 'tiket_servis', `${tk.kode} → ${newSt}`);
+                DB.save(); toast(`${tk.kode} dipindahkan ke ${newSt}`, 'green'); paintPK();
+              }
+            };
+          });
+        } else {
+          const box = $('#pk-view');
+          box._afterDraw = el => $$('[data-wk]', el).forEach(b => b.onclick = () => openWorkModal(Number(b.dataset.wk), paintPK));
+          renderDataTable(box, {
+            searchPlaceholder: 'Cari tiket di papan kerja...',
+            rows: items.map(t => ({ ...t, _search: `${t.kode} ${t.perangkat.model} ${t.status} ${t.keluhan}` })),
+            columns: [
+              { label: 'Kode', render: t => `<span class="mono"><b>${t.kode}</b></span>` },
+              { label: 'Unit', render: t => `${esc(t.perangkat.merek)} ${esc(t.perangkat.model)}` },
+              { label: 'Keluhan', render: t => `<span class="small">${esc(t.keluhan)}</span>` },
+              { label: 'Status', render: t => statusBadge(t.status) },
+              { label: 'SLA', render: t => { const s = slaInfo(t); return `<div class="sla ${s.cls}"><i style="width:${s.pct}%"></i></div>`; } },
+              { label: 'Aksi', right: true, render: t => `<button class="icon-btn olive" data-wk="${t.id}" title="Proses">${IC.edit}</button>` }
+            ]
+          });
+        }
+      }
+      paintPK();
+      return;
+    }
+
+    // 3..7 Focused Teknisi Views (Diagnosa, Estimasi, Sparepart, Return QC, Riwayat)
+    function paintSub() {
+      const d = T(), box = document.createElement('div'); main.innerHTML = ''; main.appendChild(box);
+      if (v === 'sparepart') {
+        renderDataTable(box, {
+          searchPlaceholder: 'Cari pemakaian sparepart...',
+          rows: [...d.detailSparepart].reverse().map(x => {
+            const tk = by(d.tiket, x.tiketId), sp = by(d.sparepart, x.sparepartId);
+            return { ...x, kodeTiket: tk?.kode || '-', partNama: sp?.nama || '-', _search: `${tk?.kode} ${sp?.nama}` };
+          }),
+          columns: [
+            { label: 'Tanggal', render: r => fmtD(r.tanggal) },
+            { label: 'Kode Tiket', render: r => `<span class="mono"><b>${r.kodeTiket}</b></span>` },
+            { label: 'Sparepart', render: r => `<b>${esc(r.partNama)}</b>` },
+            { label: 'Qty', render: r => r.qty },
+            { label: 'Subtotal', render: r => rp(r.subtotal) }
+          ]
+        });
+        return;
+      }
+      let filterFn = t => true;
+      if (v === 'diagnosa') filterFn = t => ['Antrean', 'Diagnosa'].includes(t.status);
+      else if (v === 'estimasi') filterFn = t => ['Diagnosa', 'Menunggu Persetujuan'].includes(t.status);
+      else if (v === 'return-qc') filterFn = t => t.returnQc === true;
+      else if (v === 'riwayat') filterFn = t => ['Siap QC', 'Selesai', 'Diserahkan'].includes(t.status);
+
+      const list = d.tiket.filter(filterFn).map(tiketView).map(t => ({ ...t, _search: `${t.kode} ${t.pelanggan.nama} ${t.perangkat.model} ${t.status}` }));
+      box._afterDraw = el => $$('[data-wk]', el).forEach(b => b.onclick = () => openWorkModal(Number(b.dataset.wk), paintSub));
+      renderDataTable(box, {
+        searchPlaceholder: 'Cari tiket...',
+        rows: list,
+        rowClass: t => t.returnQc ? 'row-critical' : '',
+        columns: [
+          { label: 'Kode', render: t => `<span class="mono"><b>${t.kode}</b></span>` },
+          { label: 'Unit', render: t => `${esc(t.perangkat.merek)} ${esc(t.perangkat.model)}` },
+          { label: 'Keluhan / Diagnosa', render: t => `<span class="small">${esc(t.hasilDiagnosa || t.keluhan)}</span>` },
+          { label: 'Estimasi', render: t => t.estimasi != null ? rp(t.estimasi) : '—' },
+          { label: 'Status', render: t => `${statusBadge(t.status)} ${t.returnQc ? '<span class="badge red">Return QC</span>' : ''}` },
+          { label: 'Aksi', right: true, render: t => `<button class="icon-btn olive" data-wk="${t.id}" title="Proses Diagnosa / Perbaikan">${IC.edit}</button>` }
+        ]
+      });
+    }
+    paintSub();
+  }
+});
+</script>
+</body></html>

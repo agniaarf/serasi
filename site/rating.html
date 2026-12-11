@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SERASI | Beri Penilaian Layanan</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="mobile-viewport">
+  <div class="mobile-frame" id="app"></div>
+</div>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+<script>
+(function () {
+  const token = (new URLSearchParams(location.search).get('t') || '').trim();
+  const root = $('#app');
+
+  const d = T();
+  const raw = token ? d.tiket.find(x => x.token === token) : null;
+
+  if (!raw) {
+    root.innerHTML = `
+      <div class="mobile-head">
+        <div style="display:flex;align-items:center;gap:8px">
+          <img src="assets/serasi-logo.svg" alt="SERASI" style="width:28px;height:28px;display:block">
+          <span style="font-weight:800;letter-spacing:.5px">SERASI</span>
+        </div>
+      </div>
+      <div class="mobile-body">
+        <div class="card">
+          <div class="alert red">Tiket tidak ditemukan. Pastikan link rating berasal dari QR Tracking SERASI.</div>
+          <a class="btn secondary block" href="index.html">Kembali ke Beranda</a>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  const t = tiketView(raw);
+  const existing = d.feedback.find(f => f.tiketId === t.id);
+  let selectedStar = existing ? existing.rating : 5;
+  let submittedFb = null;
+
+  function renderForm() {
+    root.innerHTML = `
+      <div class="mobile-head">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+          <div style="display:flex;align-items:center;gap:8px">
+            <img src="assets/serasi-logo.svg" alt="SERASI" style="width:28px;height:28px;display:block">
+            <span style="font-weight:800;letter-spacing:.5px">SERASI</span>
+          </div>
+          <span class="mono small" style="color:#dfe6d5">${esc(t.kode)}</span>
+        </div>
+        <h2>Penilaian Layanan Servis</h2>
+        <div class="small" style="color:#c3cfb3">${esc(t.perangkat.merek)} ${esc(t.perangkat.model)}</div>
+      </div>
+
+      <div class="mobile-body">
+        ${submittedFb ? `
+          <div class="card" id="rating-done" style="text-align:center">
+            <div style="font-size:36px;color:var(--green);margin-bottom:6px">✓</div>
+            <h2 style="margin-bottom:6px">Terima kasih atas penilaian Anda!</h2>
+            <p class="small muted">Masukan Anda sangat berarti untuk meningkatkan pelayanan bengkel SERASI.</p>
+            <div style="color:var(--amber);font-size:26px;letter-spacing:3px;margin:10px 0">
+              ${'★'.repeat(submittedFb.rating)}${'☆'.repeat(5 - submittedFb.rating)}
+            </div>
+            ${submittedFb.ulasan ? `<div class="alert green" style="text-align:left">"${esc(submittedFb.ulasan)}"</div>` : ''}
+            <a class="btn block" href="tracking.html?t=${encodeURIComponent(t.token)}" style="margin-top:10px">Kembali ke Tracking</a>
+          </div>
+        ` : `
+          <div class="card">
+            <h3 style="text-align:center;margin-bottom:4px">Seberapa puas Anda dengan layanan kami?</h3>
+            <div class="muted small" style="text-align:center">Pilih bintang 1 (Kurang) sampai 5 (Sangat Puas)</div>
+
+            <div class="stars" id="stars-box">
+              ${[1, 2, 3, 4, 5].map(n => `
+                <button type="button" class="star-btn ${n <= selectedStar ? 'on' : ''}" data-star="${n}" aria-label="Bintang ${n}">★</button>
+              `).join('')}
+            </div>
+            <div class="small" style="text-align:center;font-weight:700;margin-bottom:14px" id="star-label">
+              Rating dipilih: ${selectedStar} / 5
+            </div>
+
+            <div style="margin-bottom:14px">
+              <label for="ulasan">Ulasan &amp; Saran (opsional)</label>
+              <textarea id="ulasan" placeholder="Ceritakan pengalaman servis Anda di SERASI...">${esc(existing ? existing.ulasan : '')}</textarea>
+            </div>
+
+            <button type="button" class="btn block" id="btn-kirim-rating">Kirim Penilaian</button>
+            <a class="btn secondary block" href="tracking.html?t=${encodeURIComponent(t.token)}" style="margin-top:8px">Kembali ke Tracking</a>
+          </div>
+        `}
+      </div>
+    `;
+
+    if (!submittedFb) {
+      $$('.star-btn', root).forEach(btn => {
+        btn.onclick = () => {
+          selectedStar = Number(btn.dataset.star);
+          $$('.star-btn', root).forEach(b => b.classList.toggle('on', Number(b.dataset.star) <= selectedStar));
+          $('#star-label').textContent = `Rating dipilih: ${selectedStar} / 5`;
+        };
+      });
+
+      $('#btn-kirim-rating').onclick = () => {
+        const ulasan = $('#ulasan').value.trim();
+        submittedFb = submitRating(t.token, selectedStar, ulasan);
+        toast('Terima kasih! Penilaian berhasil dikirim', 'green');
+        renderForm();
+      };
+    }
+  }
+
+  renderForm();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SERASI | Tracking Customer</title><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<div class="mobile-viewport"><div class="mobile-frame" id="app"></div></div>
+<script src="js/data.js"></script><script src="js/app.js"></script>
+<script>
+const token = (new URLSearchParams(location.search).get('t') || 'tk41').trim();
+const root = $('#app');
+
+function render() {
+  const d = T(), raw = d.tiket.find(x => x.token === token);
+  if (!raw) {
+    root.innerHTML = `<div class="mobile-head"><div style="display:flex;align-items:center;gap:10px"><img src="assets/serasi-logo.svg" style="width:30px;height:30px"><b>SERASI Tracking</b></div></div><div class="mobile-body"><div class="card"><div class="alert red">Tiket tidak ditemukan.</div><a class="btn secondary block" href="index.html">Ke Login</a></div></div>`;
+    return;
+  }
+  const t = tiketView(raw), inv = getInvoice(t.id), calc = hitungInvoice(t);
+  const fotos = d.lampiranBukti.filter(l => l.tiketId === t.id);
+  const logs = d.log.filter(l => l.tiketId === t.id);
+  const gar = d.garansi.find(g => g.tiketId === t.id);
+  const canPayQris = !inv && t.persetujuan === 'Disetujui' && calc.total > 0 && ['Pengerjaan', 'Siap QC', 'Selesai'].includes(t.status);
+
+  root.innerHTML = `
+    <div class="mobile-head">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
+        <img src="assets/serasi-logo.svg" style="width:30px;height:30px" alt="SERASI">
+        <div><div style="font-weight:800;font-size:15px">SERASI · Tracking Publik</div><div class="small" style="color:#cdd6c0">${t.kode} · ${esc(t.perangkat.merek)} ${esc(t.perangkat.model)}</div></div>
+      </div>
+    </div>
+    <div class="mobile-body">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">${statusBadge(t.status)}<span class="badge ${t.jenis === 'Klaim Garansi' ? 'green' : 'gray'}">${t.jenis}</span></div>
+        <h3>${esc(t.pelanggan.nama)} · ${esc(t.kategori.nama)}</h3>
+        <div class="small muted">Keluhan: ${esc(t.keluhan)}</div>
+      </div>
+
+      ${t.status === 'Menunggu Persetujuan' && t.estimasi != null ? `
+        <div class="card" style="border-color:var(--amber)">
+          <h3 style="margin-bottom:6px">Persetujuan Estimasi Biaya</h3>
+          <div class="small muted" style="margin-bottom:8px">Diagnosa: ${esc(t.hasilDiagnosa || '-')}</div>
+          <div style="font-size:22px;font-weight:800;margin-bottom:10px">${rp(t.estimasi)}</div>
+          <div style="display:flex;gap:8px">
+            <button class="btn" style="flex:1" id="c-ok">Setuju & Kerjakan</button>
+            <button class="btn danger" id="c-no">Tolak</button>
+          </div>
+          <div class="small muted" style="margin-top:8px">Jika ditolak, unit dikembalikan dengan biaya diagnosa ${rp(t.kategori.diagnosa)}.</div>
+        </div>` : ''}
+
+      ${canPayQris ? `
+        <div class="card" style="border-color:var(--red)">
+          <h3 style="margin-bottom:6px">Pembayaran QRIS Online</h3>
+          <div class="small muted">Bayar langsung dari HP — status otomatis lunas & tercatat di Kasir SERASI.</div>
+          <div style="text-align:center;margin:10px 0">${qrSvg('QRIS-SERASI-' + t.kode + '-' + calc.total, 130)}<div style="font-weight:800;margin-top:4px">${rp(calc.total)}</div></div>
+          <button class="btn danger block" id="c-qris">Simulasi Bayar QRIS Sekarang</button>
+        </div>` : ''}
+
+      ${inv ? `<div class="alert green"><b>Pembayaran ${inv.status}</b> (${inv.metode}) · ${rp(inv.total)}</div>` : ''}
+
+      ${gar ? `
+        <div class="card" style="background:var(--green-soft);border-color:var(--green)">
+          <span class="badge green">Garansi Servis Aktif</span>
+          <div style="font-size:24px;font-weight:800;color:var(--green);margin:4px 0">Sisa ${sisaHari(gar)} Hari</div>
+          <div class="small">Berlaku s/d <b>${fmtD(gar.berakhir)}</b> · ${esc(gar.cakupan)}</div>
+        </div>` : ''}
+
+      ${fotos.length ? `
+        <div class="card">
+          <h3 style="margin-bottom:6px">Galeri Foto Bukti (${fotos.length})</h3>
+          <div class="photo-grid">${fotos.map(f => `<div class="photo-thumb"><img src="${f.url}" alt=""><span>${esc(f.tahap)}</span></div>`).join('')}</div>
+        </div>` : ''}
+
+      <div class="card">
+        <h3 style="margin-bottom:10px">Riwayat Progres</h3>
+        <ul class="timeline">${logs.map(l => `<li><b>${l.status}</b><div class="small muted">${fmtDT(l.waktu)} · ${esc(l.ket)}</div></li>`).join('')}</ul>
+      </div>
+
+      ${t.status === 'Diserahkan' ? `<a class="btn block" href="rating.html?t=${t.token}">Beri Penilaian Layanan (CSAT)</a>` : ''}
+    </div>`;
+
+  if ($('#c-ok')) $('#c-ok').onclick = () => {
+    raw.persetujuan = 'Disetujui'; raw.waktuPersetujuan = iso(); raw.status = 'Pengerjaan';
+    addLog(raw.id, null, 'Pengerjaan', 'Customer menyetujui estimasi via QR Tracking'); DB.save(); toast('Estimasi disetujui!', 'green'); render();
+  };
+  if ($('#c-no')) $('#c-no').onclick = () => {
+    raw.persetujuan = 'Ditolak'; raw.waktuPersetujuan = iso(); raw.status = 'Dibatalkan';
+    addLog(raw.id, null, 'Dibatalkan', `Customer menolak estimasi (biaya diagnosa ${rp(t.kategori.diagnosa)})`); DB.save(); toast('Estimasi ditolak', 'red'); render();
+  };
+  if ($('#c-qris')) $('#c-qris').onclick = () => {
+    openScannerModal({
+      title: 'Scan & Bayar QRIS SERASI',
+      subtitle: `Tagihan ${t.kode} · ${rp(calc.total)}`,
+      codeText: 'QRIS-SERASI-' + t.kode,
+      onDetected: () => {
+        bayarTiket(raw.id, { metode: 'QRIS', uangDiterima: calc.total, userId: null });
+        toast('Pembayaran QRIS berhasil! Otomatis lunas di Kasir & COA SERASI.', 'green');
+        render();
+      }
+    });
+  };
+}
+render();
+</script>
+</body></html>

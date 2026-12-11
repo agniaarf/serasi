@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SERASI | Review Klaim Garansi</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+<script>
+mountShell({
+  role: 'Manajer',
+  active: 'review',
+  title: 'Review Klaim Garansi',
+  subtitle: 'Audit klaim berisiko (klaim ke-3 atau menjelang habis masa garansi)',
+  render(main, user) {
+    let filter = 'pending';
+
+    function updateNavBadge() {
+      const pendingCount = T().klaim.filter(k => k.isAlert && k.statusReview === 'Menunggu Review').length;
+      const link = document.querySelector('.nav a[href="manajer-review.html"]');
+      if (!link) return;
+      const existing = link.querySelector('.nav-badge');
+      if (pendingCount > 0) {
+        if (existing) existing.textContent = pendingCount;
+        else {
+          const sp = document.createElement('span');
+          sp.className = 'nav-badge';
+          sp.textContent = pendingCount;
+          link.appendChild(sp);
+        }
+      } else if (existing) {
+        existing.remove();
+      }
+    }
+
+    function paint() {
+      const d = T();
+      const allAlerts = d.klaim.filter(k => k.isAlert);
+      const pendingAlerts = allAlerts.filter(k => k.statusReview === 'Menunggu Review');
+      const items = (filter === 'pending' ? pendingAlerts : allAlerts).slice().sort((a, b) => {
+        if (a.statusReview !== b.statusReview) return a.statusReview === 'Menunggu Review' ? -1 : 1;
+        return b.id - a.id;
+      });
+
+      const toolbar = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px" class="no-print">
+          <div class="tabs" style="margin-bottom:0;border-bottom:0">
+            <button data-filter="pending" class="${filter === 'pending' ? 'on' : ''}">Menunggu Review (${pendingAlerts.length})</button>
+            <button data-filter="all" class="${filter === 'all' ? 'on' : ''}">Semua Alert (${allAlerts.length})</button>
+          </div>
+          <button class="btn secondary" id="btn-export">Export Laporan</button>
+        </div>
+      `;
+
+      const listHtml = items.length ? items.map(k => {
+        const tkRaw = by(d.tiket, k.tiketKlaimId);
+        const tk = tkRaw ? tiketView(tkRaw) : null;
+        const gar = by(d.garansi, k.garansiId);
+        const voidReason = k.alasanVoidId ? by(d.alasanVoid, k.alasanVoidId) : null;
+        const reviewer = k.manajerId ? by(d.users, k.manajerId) : null;
+        const isPending = k.statusReview === 'Menunggu Review';
+        const statusCls = isPending ? 'amber' : 'green';
+
+        return `
+          <div class="card" style="${isPending ? 'border-left:4px solid var(--red)' : ''}">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                  <span class="mono"><b>${tk ? esc(tk.kode) : '-'}</b></span>
+                  <span class="badge dark">Klaim ke-${k.urutan}</span>
+                  <span class="badge red">${esc(k.alasanAlert)}</span>
+                </div>
+                <h2 style="margin-top:6px">${tk ? esc(tk.perangkat.merek + ' ' + tk.perangkat.model) : '-'}</h2>
+                <div class="small muted">Customer: <b>${tk ? esc(tk.pelanggan.nama) : '-'}</b> (${tk ? esc(tk.pelanggan.hp) : '-'}) ${gar ? `&middot; Garansi s/d ${fmtD(gar.berakhir)}` : ''}</div>
+              </div>
+              <span class="badge ${statusCls}">${esc(k.statusReview)}</span>
+            </div>
+
+            <dl class="kv" style="margin-bottom:12px">
+              <dt>Keluhan Klaim</dt>
+              <dd>${tk ? esc(tk.keluhan) : '-'}</dd>
+              <dt>Hasil Cakupan</dt>
+              <dd>
+                <span class="badge ${k.hasilCakupan === 'Masuk Cakupan' ? 'green' : (k.hasilCakupan === 'Di Luar Cakupan' ? 'red' : 'gray')}">${esc(k.hasilCakupan)}</span>
+                ${voidReason ? `<span class="small muted"> &middot; Alasan Void: <b>${esc(voidReason.nama)}</b></span>` : ''}
+              </dd>
+              <dt>Catatan Teknisi</dt>
+              <dd>${k.catatanTeknisi ? esc(k.catatanTeknisi) : '<span class="muted">Belum ada catatan teknisi</span>'}</dd>
+            </dl>
+
+            ${isPending ? `
+              <div style="border-top:1px dashed var(--line);padding-top:12px" class="no-print">
+                <label for="catatan-manajer-${k.id}">Catatan Review Manajer</label>
+                <div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap">
+                  <input type="text" id="catatan-manajer-${k.id}" placeholder="Tambahkan catatan audit / keputusan manajer..." style="flex:1;min-width:220px">
+                  <button class="btn" id="btn-tinjau-${k.id}" data-tinjau="${k.id}">Tandai Ditinjau</button>
+                </div>
+              </div>
+            ` : `
+              <div class="alert green" style="margin-bottom:0">
+                <b>Ditinjau</b> oleh ${esc(reviewer ? reviewer.nama : 'Manajer')} pada ${k.tanggalReview ? fmtDT(k.tanggalReview) : '-'}
+                ${k.catatanManajer ? `<div class="small" style="margin-top:4px">Catatan: ${esc(k.catatanManajer)}</div>` : ''}
+              </div>
+            `}
+          </div>
+        `;
+      }).join('') : `
+        <div class="card">
+          <div class="muted">${filter === 'pending' ? 'Tidak ada claim alert yang menunggu review.' : 'Belum ada claim alert tercatat.'}</div>
+        </div>
+      `;
+
+      main.innerHTML = toolbar + listHtml;
+
+      $$('[data-filter]', main).forEach(btn => {
+        btn.onclick = () => {
+          filter = btn.dataset.filter;
+          paint();
+        };
+      });
+
+      $('#btn-export', main).onclick = () => {
+        window.print();
+        toast('Laporan siap dicetak / disimpan PDF', 'green');
+      };
+
+      $$('[data-tinjau]', main).forEach(btn => {
+        btn.onclick = () => {
+          const id = Number(btn.dataset.tinjau);
+          const db = T();
+          const klaim = by(db.klaim, id);
+          if (!klaim) return;
+          const noteInput = $(`#catatan-manajer-${id}`, main);
+          klaim.statusReview = 'Ditinjau';
+          klaim.manajerId = user.id;
+          klaim.catatanManajer = (noteInput ? noteInput.value : '').trim();
+          klaim.tanggalReview = iso(nowDate());
+          DB.save();
+          updateNavBadge();
+          toast('Claim alert berhasil ditandai Ditinjau', 'green');
+          paint();
+        };
+      });
+    }
+
+    paint();
+  }
+});
+</script>
+</body>
+</html>

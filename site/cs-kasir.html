@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SERASI | Kasir</title><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<script src="js/data.js"></script><script src="js/app.js"></script>
+<script>
+mountShell({ role: 'CS', active: 'kasir', title: 'Kasir & Serah Terima', subtitle: 'Pembayaran, serah terima unit, penerbitan garansi servis', render(main, user) {
+  const d = T();
+  const id = Number(new URLSearchParams(location.search).get('id'));
+
+  function pilihTiket() {
+    const siap = d.tiket.filter(t => (t.status === 'Selesai' || (t.status === 'Dibatalkan' && !t.serah)) && !getInvoice(t.id)).map(tiketView);
+    main.innerHTML = `<div class="card"><h2 style="margin-bottom:12px">Tiket menunggu pembayaran</h2>${siap.length ? `<table><thead><tr><th>Kode</th><th>Customer</th><th>Unit</th><th>Status</th><th></th></tr></thead><tbody>${siap.map(t => `<tr><td class="mono"><b>${t.kode}</b></td><td>${esc(t.pelanggan.nama)}</td><td>${esc(t.perangkat.model)}</td><td>${statusBadge(t.status)}</td><td class="right"><a class="btn sm" href="cs-kasir.html?id=${t.id}">Proses</a></td></tr>`).join('')}</tbody></table>` : '<p class="muted">Tidak ada tiket yang menunggu pembayaran.</p>'}</div>`;
+  }
+
+  function tampil() {
+    const raw = by(d.tiket, id);
+    if (!raw) return pilihTiket();
+    const t = tiketView(raw);
+    const inv = getInvoice(t.id) || hitungInvoice(t);
+    const lunas = !!getInvoice(t.id);
+    const selesaiSerah = !!t.serah;
+    const batal = t.status === 'Dibatalkan';
+    const klaimOk = t.jenis === 'Klaim Garansi' && t.hasilCakupan === 'Masuk Cakupan';
+    const bawahGaransi = batal ? '' : (klaimOk ? 'Klaim dalam cakupan: garansi asal tetap berlaku, tidak ada garansi baru.' : (t.kategori.garansiHari > 0 ? `Setelah serah terima, garansi servis ${t.kategori.garansiHari} hari terbit otomatis.` : 'Kategori ini tidak memiliki garansi servis.'));
+    main.innerHTML = `
+    <div class="grid-2">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:start"><div><div class="mono"><b>${t.kode}</b></div><h2>${esc(t.perangkat.merek)} ${esc(t.perangkat.model)}</h2><div class="muted">${esc(t.pelanggan.nama)} · ${esc(t.pelanggan.hp)}</div></div><div>${statusBadge(t.status)}</div></div>
+        <h3 style="margin:18px 0 6px">Rincian biaya</h3>
+        ${batal ? `<div class="alert amber">Customer menolak estimasi. Hanya biaya diagnosa yang ditagihkan.</div>` : ''}
+        ${klaimOk ? `<div class="alert green">Klaim dalam cakupan garansi. Biaya ditanggung toko (potongan garansi).</div>` : ''}
+        ${inv.jasa ? `<div class="line-item"><span>Jasa ${esc(t.kategori.nama)}</span><span>${rp(inv.jasa)}</span></div>` : ''}
+        ${inv.sparepart ? `<div class="line-item"><span>Sparepart</span><span>${rp(inv.sparepart)}</span></div>` : ''}
+        ${batal ? `<div class="line-item"><span>Biaya diagnosa</span><span>${rp(inv.diagnosa)}</span></div>` : `<div class="line-item muted"><span>Biaya diagnosa</span><span>digabung ke jasa</span></div>`}
+        ${inv.potongan ? `<div class="line-item"><span>Potongan garansi</span><span style="color:var(--green)">- ${rp(inv.potongan)}</span></div>` : ''}
+        <div class="line-item total"><span>Total bayar</span><span>${rp(inv.total)}</span></div>
+        <p class="muted small">${bawahGaransi}</p>
+      </div>
+      <div class="card">
+        <h2 style="margin-bottom:12px">Langkah</h2>
+        <ol style="padding-left:18px;line-height:2">
+          <li>${lunas ? '✅' : '⬜'} Konfirmasi ${inv.total === 0 ? 'bukti serah terima (Rp 0)' : 'pembayaran'}</li>
+          <li>${selesaiSerah ? '✅' : '⬜'} ${batal ? 'Kembalikan unit' : 'Serahkan unit'}</li>
+          ${batal ? '' : `<li>${d.garansi.some(g => g.tiketId === t.id) ? '✅' : '⬜'} Garansi servis terbit</li>`}
+        </ol>
+        <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px">
+          <button class="btn block" id="lunas" ${lunas ? 'disabled' : ''}>${inv.total === 0 ? 'Konfirmasi Bukti Serah Terima' : 'Konfirmasi Lunas'}</button>
+          <button class="btn block" id="serah" ${!lunas || selesaiSerah ? 'disabled' : ''}>${batal ? 'Kembalikan Unit' : 'Serahkan Unit'}</button>
+          <a class="btn secondary block" style="text-align:center" href="cs-tiket.html">Kembali ke daftar tiket</a>
+        </div>
+      </div>
+    </div>`;
+    $('#lunas').onclick = () => { lunasi(t); toast(inv.total === 0 ? 'Bukti serah terima dicatat' : 'Pembayaran lunas dicatat', 'green'); tampil(); };
+    $('#serah').onclick = () => {
+      const g = serahkan(t, user.id);
+      if (g) toast(`Garansi servis terbit: berlaku sampai ${fmtD(g.berakhir)}`, 'green');
+      else toast(batal ? 'Unit dikembalikan ke customer' : 'Unit diserahkan. Garansi asal tetap berlaku.', 'green');
+      setTimeout(() => location.href = 'cs-tiket.html', 1600);
+    };
+  }
+  tampil();
+}});
+</script>
+</body></html>

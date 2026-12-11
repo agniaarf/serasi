@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SERASI | Front Office & Kasir</title><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<script src="js/data.js"></script><script src="js/app.js"></script>
+<script>
+const v = new URLSearchParams(location.search).get('v') || 'dasbor';
+const META = {
+  dasbor: ['Dasbor CS', 'Ringkasan antrean hari ini, shift kasir aktif, dan unit siap serah terima'],
+  terima: ['Terima Unit', 'Registrasi servis baru, upload foto kondisi terima barang, & cetak struk QR'],
+  tiket: ['Daftar Tiket', 'DataTable seluruh tiket servis (search, filter status, pagination 10)'],
+  kasir: ['Kasir', 'Buka/Tutup Shift Kasir, pembayaran Cash (kembalian otomatis), QRIS, & kas keluar'],
+  'serah-terima': ['Serah Terima', 'Handover unit lunas/garansi, upload foto serah terima, & terbit garansi otomatis'],
+  klaim: ['Klaim Garansi', 'Cek SN/IMEI, validasi garansi servis aktif, upload foto bukti klaim'],
+  notifikasi: ['Notifikasi WhatsApp', 'Log pengiriman pesan otomatis & pratinjau 5 template WhatsApp']
+};
+const [tTitle, tSub] = META[v] || META.dasbor;
+
+mountShell({
+  role: 'CS',
+  active: META[v] ? v : 'dasbor',
+  title: tTitle,
+  subtitle: tSub,
+  render(main, user) {
+    function openDetailTiket(id) {
+      const d = T(), t = tiketView(by(d.tiket, id));
+      const fotos = d.lampiranBukti.filter(l => l.tiketId === id);
+      const logs = d.log.filter(l => l.tiketId === id);
+      modal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+          <div><span class="mono"><b>${t.kode}</b></span> · ${statusBadge(t.status)}</div>
+          <button class="icon-btn" data-close>✕</button>
+        </div>
+        <h2 style="margin-bottom:6px">${esc(t.perangkat.merek)} ${esc(t.perangkat.model)} (${t.perangkat.kategori})</h2>
+        <div class="small muted" style="margin-bottom:12px">${esc(t.pelanggan.nama)} · ${esc(t.pelanggan.hp)} · SN/IMEI: ${esc(t.perangkat.imei || '-')}</div>
+        <div class="line-item"><span>Kategori Servis</span><b>${esc(t.kategori.nama)}</b></div>
+        <div class="line-item"><span>Keluhan</span><span>${esc(t.keluhan)}</span></div>
+        <div class="line-item"><span>Estimasi Biaya</span><b>${t.estimasi != null ? rp(t.estimasi) : '—'} (${t.persetujuan})</b></div>
+        <h3 style="margin:14px 0 6px">Lampiran Foto Bukti (${fotos.length})</h3>
+        ${fotos.length ? `<div class="photo-grid">${fotos.map(f => `<div class="photo-thumb"><img src="${f.url}" alt=""><span>${esc(f.tahap)}</span></div>`).join('')}</div>` : '<p class="small muted">Belum ada foto bukti.</p>'}
+        <h3 style="margin:14px 0 8px">Riwayat Status</h3>
+        <ul class="timeline">${logs.map(l => `<li><b>${l.status}</b><div class="small muted">${fmtDT(l.waktu)} · ${esc(l.ket)}</div></li>`).join('')}</ul>
+        <div style="display:flex;gap:8px;margin-top:12px">
+          <a class="btn sm" href="tracking.html?t=${t.token}" target="_blank">Buka QR Tracking</a>
+          <button class="btn secondary sm" data-close>Tutup</button>
+        </div>`, { lg: true });
+    }
+
+    function openQrModal(t) {
+      const m = modal(`<div style="text-align:center">
+        <h2>QR Tracking · ${t.kode}</h2>
+        <div style="margin:14px auto">${qrSvg(location.origin + '/tracking.html?t=' + t.token, 170)}</div>
+        <p class="small muted">${esc(t.pelanggan.nama)} · ${esc(t.perangkat.merek)} ${esc(t.perangkat.model)}</p>
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px">
+          <button class="btn danger" id="qr-sim">Simulasi Scan QR</button>
+          <a class="btn secondary" href="tracking.html?t=${t.token}" target="_blank">Buka Langsung</a>
+          <button class="btn secondary" data-close>Tutup</button>
+        </div>
+      </div>`);
+      $('#qr-sim', m.el).onclick = () => {
+        m.close();
+        openScannerModal({ title: 'Scan QR Tracking SERASI', subtitle: `Memindai struk ${t.kode}`, codeText: t.kode, onDetected: () => window.open('tracking.html?t=' + t.token, '_blank') });
+      };
+    }
+
+    // 1. DASBOR CS (Visual Charts: Donut Status Tiket + Bar Arus Kas Shift)
+    if (v === 'dasbor') {
+      const d = T(), sh = activeShift();
+      const siapKasir = d.tiket.filter(t => (t.status === 'Selesai' || (t.status === 'Dibatalkan' && !t.serah)) && !getInvoice(t.id));
+      const siapSerah = d.tiket.filter(t => (t.status === 'Selesai' || t.status === 'Dibatalkan') && getInvoice(t.id) && !t.serah);
+      const klaimAktif = d.tiket.filter(t => t.jenis === 'Klaim Garansi' && !['Diserahkan', 'Dibatalkan'].includes(t.status));
+      const stDonut = svgDonut([
+        { label: 'Antrean & Diagnosa', val: d.tiket.filter(t => ['Antrean','Diagnosa'].includes(t.status)).length, color: '#D97706' },
+        { label: 'Pengerjaan & Siap QC', val: d.tiket.filter(t => ['Menunggu Persetujuan','Pengerjaan','Siap QC'].includes(t.status)).length, color: '#29351F' },
+        { label: 'Selesai / Diserahkan', val: d.tiket.filter(t => ['Selesai','Diserahkan'].includes(t.status)).length, color: '#647D11' },
+        { label: 'Dibatalkan', val: d.tiket.filter(t => t.status === 'Dibatalkan').length, color: '#D81919' }
+      ], d.tiket.length, 'Total Tiket');
+      const kasBar = svgBarChart([
+        { label: 'Modal Awal Shift', val: sh ? sh.modalAwal : 0, display: rp(sh ? sh.modalAwal : 0), color: '#29351F' },
+        { label: 'Cash Masuk', val: sh ? sh.cashMasuk : 0, display: rp(sh ? sh.cashMasuk : 0), color: '#647D11' },
+        { label: 'QRIS Masuk', val: sh ? sh.qrisMasuk : 0, display: rp(sh ? sh.qrisMasuk : 0), color: '#84a317' },
+        { label: 'Kas Keluar Operasional', val: sh ? sh.kasKeluar : 0, display: rp(sh ? sh.kasKeluar : 0), color: '#D81919' }
+      ]);
+      main.innerHTML = `
+        <div class="kpi-grid">
+          <div class="kpi-card"><span class="kpi-label">Tiket Aktif</span><span class="kpi-val">${d.tiket.filter(t => !['Diserahkan','Dibatalkan'].includes(t.status)).length}</span><span class="kpi-sub">Sedang diproses di bengkel</span></div>
+          <div class="kpi-card red"><span class="kpi-label">Menunggu Kasir</span><span class="kpi-val">${siapKasir.length}</span><span class="kpi-sub">Siap ditagihkan & dibayar</span></div>
+          <div class="kpi-card olive"><span class="kpi-label">Siap Serah Terima</span><span class="kpi-val">${siapSerah.length}</span><span class="kpi-sub">Sudah lunas, siap handover</span></div>
+          <div class="kpi-card amber"><span class="kpi-label">Klaim Garansi Aktif</span><span class="kpi-val">${klaimAktif.length}</span><span class="kpi-sub">Dalam pemeriksaan teknisi</span></div>
+        </div>
+        <div class="grid-2-eq">
+          <div class="card"><h2 style="margin-bottom:14px">Distribusi Status Tiket</h2>${stDonut}</div>
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><h2>Arus Kas Shift Aktif</h2><span class="badge ${sh ? 'green' : 'red'}">${sh ? 'Shift Buka #' + sh.id : 'Shift Tutup'}</span></div>
+            ${kasBar}
+            <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center"><span class="small muted">Saldo Akhir: <b>${rp(sh ? sh.saldoAkhir : 0)}</b></span><a class="btn danger sm" href="cs.html?v=kasir">Buka Kasir</a></div>
+          </div>
+        </div>`;
+      return;
+    }
+
+    // 2. TERIMA UNIT (+ Custom Multi-Photo Dropzone maks 5 foto)
+    if (v === 'terima') {
+      const d = T();
+      const katP = d.masterItem.filter(i => i.grupId === 2 && i.statusAktif);
+      main.innerHTML = `
+        <form class="card" id="f-terima" style="max-width:860px">
+          <h2 style="margin-bottom:14px">Registrasi Penerimaan Unit Servis Baru</h2>
+          <div class="form-grid">
+            <div><label>SN / IMEI</label><input id="t-imei" placeholder="3568 2211 0045 987"></div>
+            <div><label>Kategori Perangkat (Master)</label><select id="t-kp">${katP.map(k => `<option value="${k.kode === 'LAPTOP' ? 'Laptop' : k.kode === 'PC' ? 'PC' : 'HP'}">${esc(k.nama)}</option>`).join('')}</select></div>
+            <div><label>Nama Customer</label><input id="t-nama" required placeholder="Nama lengkap"></div>
+            <div><label>No. HP / WhatsApp</label><input id="t-hp" required placeholder="08xx-xxxx-xxxx"></div>
+            <div><label>Merek</label><input id="t-merek" required placeholder="Samsung / Apple / ASUS"></div>
+            <div><label>Model</label><input id="t-model" required placeholder="Galaxy A54"></div>
+            <div class="full"><label>Aturan Kategori Servis</label><select id="t-kat">${d.kategori.filter(k => k.statusAktif !== false).map(k => `<option value="${k.id}">${esc(k.nama)} — Garansi ${k.garansiHari} hari · SLA ${k.slaJam} jam · Jasa ${rp(k.jasa)}</option>`).join('')}</select></div>
+            <div class="full"><label>Keluhan Awal</label><textarea id="t-kel" required placeholder="Jelaskan keluhan dan kondisi fisik unit saat diterima"></textarea></div>
+            <div class="full"><label>Upload Foto Kondisi Terima Barang (Maksimal 5 Foto)</label><div id="t-dz"></div></div>
+          </div>
+          <div style="margin-top:16px;display:flex;gap:10px">
+            <button class="btn danger" type="submit">Simpan & Cetak Struk QR</button>
+            <a class="btn secondary" href="cs.html?v=tiket">Lihat Daftar Tiket</a>
+          </div>
+        </form>`;
+      const dz = mountDropzone($('#t-dz'), { max: 5, label: 'Klik atau tarik foto kondisi terima barang (depan, belakang, sisi)' });
+      $('#f-terima').onsubmit = e => {
+        e.preventDefault();
+        const tk = buatTiket({
+          nama: $('#t-nama').value.trim(), hp: $('#t-hp').value.trim(), merek: $('#t-merek').value.trim(), model: $('#t-model').value.trim(),
+          kategoriPerangkat: $('#t-kp').value, imei: $('#t-imei').value.trim(), kategoriId: Number($('#t-kat').value),
+          jenis: 'Servis Baru', keluhan: $('#t-kel').value.trim(), csId: user.id
+        });
+        dz.getFiles().forEach(f => addLampiran(tk.id, user.id, 'Terima Unit', f.name, f.url, 'Foto kondisi terima'));
+        toast(`Tiket ${tk.kode} dibuat & WA Unit Diterima terkirim`, 'green');
+        openQrModal(tiketView(tk));
+      };
+      return;
+    }
+
+    // 3. DAFTAR TIKET (DataTable 10/page + SVG Icon Actions)
+    if (v === 'tiket') {
+      const d = T();
+      let stFilter = '';
+      const box = document.createElement('div');
+      main.appendChild(box);
+      function paint() {
+        const all = [...d.tiket].sort((a, b) => b.masuk.localeCompare(a.masuk)).map(tiketView);
+        const rows = all.filter(t => !stFilter || t.status === stFilter).map(t => ({ ...t, _search: `${t.kode} ${t.pelanggan.nama} ${t.perangkat.model} ${t.jenis} ${t.status}` }));
+        box._afterDraw = el => {
+          $('#st-flt', el).onchange = e => { stFilter = e.target.value; paint(); };
+          $$('[data-det]', el).forEach(b => b.onclick = () => openDetailTiket(Number(b.dataset.det)));
+          $$('[data-qr]', el).forEach(b => b.onclick = () => openQrModal(tiketView(by(d.tiket, Number(b.dataset.qr)))));
+        };
+        renderDataTable(box, {
+          searchPlaceholder: 'Cari kode tiket, customer, unit...',
+          filterHtml: `<select id="st-flt" style="width:180px"><option value="">Semua Status</option>${['Antrean','Diagnosa','Menunggu Persetujuan','Pengerjaan','Siap QC','Selesai','Diserahkan','Dibatalkan'].map(s => `<option ${s === stFilter ? 'selected' : ''}>${s}</option>`).join('')}</select><a class="btn danger sm" href="cs.html?v=terima">+ Terima Unit</a>`,
+          rows,
+          columns: [
+            { label: 'Kode', render: t => `<span class="mono"><b>${t.kode}</b></span>` },
+            { label: 'Customer', render: t => `${esc(t.pelanggan.nama)}<div class="small muted">${esc(t.pelanggan.hp)}</div>` },
+            { label: 'Unit', render: t => `${esc(t.perangkat.merek)} ${esc(t.perangkat.model)}` },
+            { label: 'Jenis', render: t => `<span class="badge ${t.jenis === 'Klaim Garansi' ? 'green' : 'gray'}">${t.jenis}</span>` },
+            { label: 'Status', render: t => statusBadge(t.status) },
+            { label: 'SLA', render: t => { const s = slaInfo(t); return `<div class="sla ${s.cls}"><i style="width:${s.pct}%"></i></div><div class="small muted">${s.label}</div>`; } },
+            { label: 'Aksi', right: true, render: t => `<div class="icon-actions"><button class="icon-btn" data-det="${t.id}" title="Detail Tiket">${IC.eye}</button><button class="icon-btn olive" data-qr="${t.id}" title="QR Tracking">${IC.qr}</button></div>` }
+          ]
+        });
+      }
+      paint();
+      return;
+    }
+
+    // 4. KASIR (Buka/Tutup Shift + Cash kembalian + QRIS + Kas Keluar)
+    if (v === 'kasir') {
+      function paintKasir() {
+        const d = T(), sh = activeShift();
+        const tagihan = d.tiket.filter(t => (t.status === 'Selesai' || (t.status === 'Dibatalkan' && !t.serah)) && !getInvoice(t.id)).map(tiketView);
+        main.innerHTML = `
+          <div class="card" style="margin-bottom:16px">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+              <div>
+                <h2 style="margin-bottom:4px">Shift Kasir ${sh ? '#' + sh.id + ' — Aktif' : 'Belum Dibuka'}</h2>
+                <div class="small muted">${sh ? `Dibuka ${fmtDT(sh.waktuBuka)} · Modal: ${rp(sh.modalAwal)} · Cash: ${rp(sh.cashMasuk)} · QRIS: ${rp(sh.qrisMasuk)} · Keluar: ${rp(sh.kasKeluar)} · Saldo: <b>${rp(sh.saldoAkhir)}</b>` : 'Buka shift kasir terlebih dahulu untuk memproses pembayaran.'}</div>
+              </div>
+              <div style="display:flex;gap:8px">
+                ${sh ? `<button class="btn secondary sm" id="btn-keluar">- Catat Kas Keluar</button><button class="btn danger sm" id="btn-tutup">Tutup Shift Kasir</button>`
+                     : `<button class="btn danger" id="btn-buka">Buka Shift Kasir</button>`}
+              </div>
+            </div>
+          </div>
+          <div id="kasir-dt"></div>`;
+
+        if (!sh) {
+          $('#btn-buka').onclick = () => {
+            const m = modal(`<h2>Buka Shift Kasir</h2><form id="f-sh" style="margin-top:12px"><label>Modal Awal Kas (Rp)</label><input id="sh-mod" type="number" value="500000" required><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button type="button" class="btn secondary" data-close>Batal</button><button class="btn danger" type="submit">Buka Shift</button></div></form>`);
+            $('#f-sh', m.el).onsubmit = e => {
+              e.preventDefault();
+              const mod = Number($('#sh-mod', m.el).value);
+              const s = { id: nextId(d.shiftKasir), csId: user.id, waktuBuka: iso(), waktuTutup: null, modalAwal: mod, cashMasuk: 0, qrisMasuk: 0, kasKeluar: 0, saldoAkhir: mod, status: 'Buka' };
+              d.shiftKasir.push(s); addAudit(user.id, 'BUKA_SHIFT', 'shift_kasir', `Shift #${s.id} dibuka (modal ${rp(mod)})`); DB.save(); m.close(); toast('Shift kasir dibuka', 'green'); paintKasir();
+            };
+          };
+        } else {
+          $('#btn-tutup').onclick = () => {
+            if (!confirm(`Tutup Shift #${sh.id} dengan saldo akhir ${rp(sh.saldoAkhir)}?`)) return;
+            sh.status = 'Tutup'; sh.waktuTutup = iso(); addAudit(user.id, 'TUTUP_SHIFT', 'shift_kasir', `Shift #${sh.id} ditutup (saldo ${rp(sh.saldoAkhir)})`); DB.save(); toast('Shift kasir ditutup', 'green'); paintKasir();
+          };
+          $('#btn-keluar').onclick = () => {
+            const m = modal(`<h2>Catat Kas Keluar (COA 503)</h2><form id="f-kk" class="form-grid" style="margin-top:12px"><div class="full"><label>Nominal (Rp)</label><input id="kk-nom" type="number" required placeholder="50000"></div><div class="full"><label>Keterangan Pengeluaran</label><input id="kk-ket" required placeholder="Beli perlengkapan bengkel"></div><div class="full" style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn secondary" data-close>Batal</button><button class="btn danger" type="submit">Simpan Kas Keluar</button></div></form>`);
+            $('#f-kk', m.el).onsubmit = e => {
+              e.preventDefault();
+              const nom = Number($('#kk-nom', m.el).value), ket = $('#kk-ket', m.el).value.trim();
+              sh.kasKeluar += nom; sh.saldoAkhir = sh.modalAwal + sh.cashMasuk + sh.qrisMasuk - sh.kasKeluar;
+              d.kasTransaksi.push({ id: nextId(d.kasTransaksi), shiftId: sh.id, invoiceId: null, kodeAkun: '503', jenisArus: 'Keluar', metode: 'Cash', nominal: nom, uangDiterima: 0, kembalian: 0, ket, waktu: iso() });
+              addAudit(user.id, 'KAS_KELUAR', 'kas_transaksi', `Kas keluar ${rp(nom)}: ${ket}`); DB.save(); m.close(); toast('Kas keluar tercatat', 'green'); paintKasir();
+            };
+          };
+        }
+
+        const dtBox = $('#kasir-dt');
+        dtBox._afterDraw = el => $$('[data-pay]', el).forEach(b => b.onclick = () => openPayModal(Number(b.dataset.pay)));
+        renderDataTable(dtBox, {
+          searchPlaceholder: 'Cari tagihan tiket / customer...',
+          rows: tagihan.map(t => ({ ...t, inv: hitungInvoice(t), _search: `${t.kode} ${t.pelanggan.nama} ${t.perangkat.model}` })),
+          emptyText: 'Semua tagihan sudah dibayar.',
+          columns: [
+            { label: 'Kode', render: t => `<span class="mono"><b>${t.kode}</b></span>` },
+            { label: 'Customer', render: t => esc(t.pelanggan.nama) },
+            { label: 'Unit', render: t => `${esc(t.perangkat.merek)} ${esc(t.perangkat.model)}` },
+            { label: 'Status', render: t => statusBadge(t.status) },
+            { label: 'Total Tagihan', render: t => `<b>${rp(t.inv.total)}</b>` },
+            { label: 'Aksi', right: true, render: t => `<button class="btn sm" data-pay="${t.id}" ${!sh ? 'disabled' : ''}>Proses Bayar</button>` }
+          ]
+        });
+
+        function openPayModal(tiketId) {
+          const t = tiketView(by(d.tiket, tiketId)), inv = hitungInvoice(t);
+          const m = modal(`
+            <h2>Pembayaran · ${t.kode}</h2>
+            <div class="small muted" style="margin-bottom:12px">${esc(t.pelanggan.nama)} · ${esc(t.perangkat.merek)} ${esc(t.perangkat.model)}</div>
+            <div class="line-item"><span>Jasa & Sparepart</span><b>${rp(inv.jasa + inv.sparepart)}</b></div>
+            ${inv.diagnosa ? `<div class="line-item"><span>Biaya Diagnosa (Estimasi Ditolak)</span><b>${rp(inv.diagnosa)}</b></div>` : ''}
+            ${inv.potongan ? `<div class="line-item"><span>Potongan Garansi</span><b style="color:var(--green)">- ${rp(inv.potongan)}</b></div>` : ''}
+            <div class="line-item total"><span>Total Bayar</span><span>${rp(inv.total)}</span></div>
+            <div style="margin-top:14px">
+              <label>Metode Pembayaran</label>
+              <select id="pay-m"><option value="Cash">Cash (Tunai)</option><option value="QRIS">QRIS (Sinkron ke Tracking Customer)</option></select>
+            </div>
+            <div id="cash-box" style="margin-top:12px">
+              <label>Uang Diterima (Rp)</label>
+              <input id="pay-in" type="number" value="${inv.total}">
+              <div class="alert green" style="margin-top:8px">Kembalian otomatis: <b id="pay-chg">Rp 0</b></div>
+            </div>
+            <div id="qris-box" class="hidden" style="margin-top:12px;text-align:center">
+              <div class="card" style="background:var(--bg)">
+                <div class="small muted"><b>QRIS SERASI SERVICE CENTER</b></div>
+                <div style="margin:8px auto">${qrSvg('QRIS-SERASI-' + t.kode + '-' + inv.total, 140)}</div>
+                <div class="small muted">Customer juga bisa membayar QRIS langsung di halaman QR Tracking.</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+              <button class="btn secondary" data-close>Batal</button>
+              <button class="btn danger" id="pay-go">${inv.total === 0 ? 'Konfirmasi Gratis Garansi' : 'Konfirmasi Lunas'}</button>
+            </div>`);
+          const pm = $('#pay-m', m.el), pin = $('#pay-in', m.el);
+          const calcChg = () => { const c = Math.max(0, Number(pin.value || 0) - inv.total); $('#pay-chg', m.el).textContent = rp(c); };
+          pm.onchange = () => { $('#cash-box', m.el).classList.toggle('hidden', pm.value !== 'Cash'); $('#qris-box', m.el).classList.toggle('hidden', pm.value !== 'QRIS'); };
+          pin.oninput = calcChg;
+          $('#pay-go', m.el).onclick = () => {
+            if (pm.value === 'Cash' && Number(pin.value) < inv.total) { toast('Uang diterima kurang dari total tagihan!', 'red'); return; }
+            const res = bayarTiket(tiketId, { metode: pm.value, uangDiterima: pin.value, userId: user.id });
+            m.close(); toast(`Lunas via ${res.inv.metode}! ${res.kembali ? 'Kembalian ' + rp(res.kembali) : ''}`, 'green'); paintKasir();
+          };
+        }
+      }
+      paintKasir();
+      return;
+    }
+
+    // 5. SERAH TERIMA (+ Upload Foto Serah Terima + Terbit Garansi)
+    if (v === 'serah-terima') {
+      function paintST() {
+        const d = T();
+        const ready = d.tiket.filter(t => (t.status === 'Selesai' || t.status === 'Dibatalkan') && getInvoice(t.id) && !t.serah).map(tiketView);
+        const box = document.createElement('div'); main.innerHTML = ''; main.appendChild(box);
+        box._afterDraw = el => $$('[data-st]', el).forEach(b => b.onclick = () => {
+          const t = tiketView(by(d.tiket, Number(b.dataset.st)));
+          let foto = null;
+          const m = modal(`
+            <h2>Serah Terima Unit · ${t.kode}</h2>
+            <p class="small muted">${esc(t.pelanggan.nama)} · ${esc(t.perangkat.merek)} ${esc(t.perangkat.model)} · Garansi: ${t.kategori.garansiHari} hari</p>
+            <label>Upload Foto Bukti Serah Terima (Maks 5 Foto)</label>
+            <div id="st-dz"></div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px"><button class="btn secondary" data-close>Batal</button><button class="btn" id="st-ok">Konfirmasi Serah Terima</button></div>`);
+          const stDz = mountDropzone($('#st-dz', m.el), { max: 5, label: 'Klik atau tarik foto serah terima unit' });
+          $('#st-ok', m.el).onclick = () => {
+            const g = serahTerimaUnit(t.id, user.id);
+            stDz.getFiles().forEach(f => addLampiran(t.id, user.id, 'Serah Terima', f.name, f.url, 'Foto bukti serah terima'));
+            m.close();
+            toast(g ? `Unit diserahkan! Garansi ${t.kategori.garansiHari} hari terbit s/d ${fmtD(g.berakhir)}` : 'Unit diserahkan ke customer.', 'green');
+            paintST();
+          };
+        });
+        renderDataTable(box, {
+          searchPlaceholder: 'Cari unit siap serah terima...',
+          rows: ready.map(t => ({ ...t, _search: `${t.kode} ${t.pelanggan.nama} ${t.perangkat.model}` })),
+          emptyText: 'Belum ada unit lunas yang menunggu serah terima. Proses pembayaran di menu Kasir terlebih dahulu.',
+          columns: [
+            { label: 'Kode', render: t => `<span class="mono"><b>${t.kode}</b></span>` },
+            { label: 'Customer', render: t => esc(t.pelanggan.nama) },
+            { label: 'Unit', render: t => `${esc(t.perangkat.merek)} ${esc(t.perangkat.model)}` },
+            { label: 'Pembayaran', render: t => `<span class="badge green">${getInvoice(t.id).status} (${getInvoice(t.id).metode})</span>` },
+            { label: 'Garansi', render: t => `${t.kategori.garansiHari} hari` },
+            { label: 'Aksi', right: true, render: t => `<button class="btn sm" data-st="${t.id}">Serahkan Unit</button>` }
+          ]
+        });
+      }
+      paintST();
+      return;
+    }
+
+    // 6. KLAIM GARANSI (Halaman Khusus Cek SN/IMEI + Upload Bukti Klaim)
+    if (v === 'klaim') {
+      const d = T(); let foto = null, activeG = null, unitFound = null;
+      main.innerHTML = `
+        <div class="grid-2">
+          <form class="card" id="f-kl">
+            <h2 style="margin-bottom:12px">Pengajuan Klaim Garansi Servis</h2>
+            <div class="form-grid">
+              <div class="full">
+                <label>Cari SN / IMEI Unit Bergaransi</label>
+                <div style="display:flex;gap:8px">
+                  <input id="kl-imei" placeholder="Contoh: 3541 8800 9911 220 atau 8650 4400 1122 330">
+                  <button type="button" class="btn danger sm" id="kl-cek">Cek Garansi</button>
+                </div>
+              </div>
+              <div class="full"><label>Keluhan Klaim</label><textarea id="kl-kel" required placeholder="Jelaskan gejala kerusakan ulang dalam masa garansi"></textarea></div>
+              <div class="full"><label>Upload Foto Bukti Klaim Garansi (Maks 5 Foto)</label><div id="kl-dz"></div></div>
+            </div>
+            <div style="margin-top:14px"><button class="btn danger" id="kl-sub" type="submit" disabled>Buat Tiket Klaim Garansi</button></div>
+          </form>
+          <div class="card" id="kl-info"><h2>Status Validasi Garansi</h2><p class="muted">Masukkan SN/IMEI lalu klik <b>Cek Garansi</b> untuk memeriksa sisa hari & riwayat klaim.</p></div>
+        </div>`;
+      const klDz = mountDropzone($('#kl-dz'), { max: 5, label: 'Klik atau tarik foto bukti klaim garansi' });
+      $('#kl-cek').onclick = () => {
+        const vImei = $('#kl-imei').value.trim();
+        unitFound = d.perangkat.find(p => p.imei === vImei);
+        activeG = unitFound ? garansiAktif(unitFound.id) : null;
+        $('#kl-sub').disabled = !activeG;
+        if (!unitFound) { $('#kl-info').innerHTML = '<h2>Hasil Cek</h2><div class="alert red">SN/IMEI tidak terdaftar dalam riwayat servis SERASI.</div>'; return; }
+        const pel = by(d.pelanggan, unitFound.pelangganId);
+        if (!activeG) { $('#kl-info').innerHTML = `<h2>${esc(unitFound.merek)} ${esc(unitFound.model)}</h2><div class="alert amber">Tidak ada garansi servis aktif untuk unit milik ${esc(pel.nama)}.</div>`; return; }
+        const jml = d.klaim.filter(k => k.garansiId === activeG.id).length;
+        const sisa = sisaHari(activeG);
+        $('#kl-info').innerHTML = `
+          <h2>${esc(unitFound.merek)} ${esc(unitFound.model)}</h2>
+          <div class="small muted" style="margin-bottom:10px">Pemilik: ${esc(pel.nama)} · ${esc(pel.hp)}</div>
+          <div class="alert green"><b>Garansi Servis Aktif — Sisa ${sisa} Hari</b><br>Berlaku s/d ${fmtD(activeG.berakhir)}<br>Cakupan: ${esc(activeG.cakupan)}</div>
+          ${(jml + 1 >= 3 || sisa <= 3) ? `<div class="alert red"><b>Perhatian:</b> Klaim ini akan otomatis memicu <b>Claim Alert Manajer</b> (Klaim ke-${jml + 1}, sisa ${sisa} hari).</div>` : ''}`;
+      };
+      $('#f-kl').onsubmit = e => {
+        e.preventDefault(); if (!activeG || !unitFound) return;
+        const asal = by(d.tiket, activeG.tiketId), pel = by(d.pelanggan, unitFound.pelangganId);
+        const tk = buatTiket({ nama: pel.nama, hp: pel.hp, merek: unitFound.merek, model: unitFound.model, kategoriPerangkat: unitFound.kategori, imei: unitFound.imei, kategoriId: asal.kategoriId, jenis: 'Klaim Garansi', keluhan: $('#kl-kel').value.trim(), csId: user.id });
+        klDz.getFiles().forEach(f => addLampiran(tk.id, user.id, 'Klaim Garansi', f.name, f.url, 'Foto bukti klaim'));
+        toast(`Tiket Klaim ${tk.kode} berhasil dibuat!`, 'green');
+        openQrModal(tiketView(tk));
+      };
+      return;
+    }
+
+    // 7. NOTIFIKASI WHATSAPP (Halaman Mandiri)
+    const d = T(); let selId = d.notifikasi[d.notifikasi.length - 1]?.id || null;
+    main.innerHTML = `<div class="grid-2"><div id="wa-dt"></div><div id="wa-prev"></div></div>`;
+    function paintWa() {
+      const sel = by(d.notifikasi, selId), p = sel ? by(d.pelanggan, sel.pelangganId) : null;
+      $('#wa-prev').innerHTML = `
+        <div class="wa">
+          <div class="wa-head">${p ? esc(p.nama) + ' · ' + esc(p.hp) : 'Pratinjau WhatsApp'}</div>
+          ${sel ? `<div class="wa-bubble">${esc(sel.isi)}<div class="small muted right" style="margin-top:4px">${fmtDT(sel.waktu)} ✓✓</div></div>` : '<p class="muted">Pilih baris notifikasi.</p>'}
+        </div>
+        <div class="card" style="margin-top:12px"><h3>5 Template Otomatis</h3><ul class="small muted" style="padding-left:18px;margin:8px 0 0">${Object.keys(NOTIF_TEMPLATE).map(k => `<li>${k}</li>`).join('')}</ul></div>`;
+    }
+    const waBox = $('#wa-dt');
+    waBox._afterDraw = el => $$('[data-wa]', el).forEach(b => b.onclick = () => { selId = Number(b.dataset.wa); paintWa(); });
+    renderDataTable(waBox, {
+      searchPlaceholder: 'Cari penerima atau tipe pesan...',
+      rows: [...d.notifikasi].reverse().map(n => ({ ...n, pNama: by(d.pelanggan, n.pelangganId)?.nama || '-', _search: `${by(d.pelanggan, n.pelangganId)?.nama} ${n.tipe} ${n.isi}` })),
+      columns: [
+        { label: 'Waktu', render: n => `<span class="small">${fmtDT(n.waktu)}</span>` },
+        { label: 'Penerima', render: n => esc(n.pNama) },
+        { label: 'Tipe', render: n => `<span class="badge dark">${esc(n.tipe)}</span>` },
+        { label: 'Status', render: n => `<span class="badge green">${n.status}</span>` },
+        { label: 'Aksi', right: true, render: n => `<button class="icon-btn" data-wa="${n.id}" title="Lihat Pesan">${IC.eye}</button>` }
+      ]
+    });
+    paintWa();
+  }
+});
+</script>
+</body></html>

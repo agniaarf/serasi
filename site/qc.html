@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SERASI | Quality Control</title><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<script src="js/data.js"></script><script src="js/app.js"></script>
+<script>
+const v = new URLSearchParams(location.search).get('v') || 'dasbor';
+const META = {
+  dasbor: ['Dasbor QC', 'Metrik Pass Rate, antrean inspeksi masuk dari teknisi, & Internal Rework hari ini'],
+  antrean: ['Antrean Inspeksi', 'Kanban / DataTable inspeksi independen + Checklist per kategori + Upload Foto Bukti QC'],
+  checklist: ['Standar Checklist', 'Kelola item checklist inspeksi QC untuk kategori HP, Laptop, dan PC'],
+  'return-qc': ['Unit Return QC', 'Pantauan unit gagal QC yang sedang diperbaiki ulang oleh teknisi'],
+  riwayat: ['Riwayat Inspeksi', 'DataTable seluruh hasil inspeksi QC independen']
+};
+const [tTitle, tSub] = META[v] || META.dasbor;
+
+mountShell({
+  role: 'QC',
+  active: META[v] ? v : 'dasbor',
+  title: tTitle,
+  subtitle: tSub,
+  render(main, user) {
+    function openInspectModal(tiketId, onDone) {
+      const d = T(), t = tiketView(by(d.tiket, tiketId));
+      const checks = d.qcStandar[t.perangkat.kategori] || d.qcStandar.HP;
+      let foto = null;
+      const m = modal(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+          <div><span class="mono"><b>${t.kode}</b></span> · ${esc(t.perangkat.merek)} ${esc(t.perangkat.model)} (${t.perangkat.kategori})</div>
+          <button class="icon-btn" data-close>✕</button>
+        </div>
+        <div class="small muted" style="margin-bottom:12px">Teknisi: ${t.teknisi ? esc(t.teknisi.nama) : '—'} · Diagnosa: ${esc(t.hasilDiagnosa || t.keluhan)}</div>
+        <div id="qc-c">${checks.map((c, i) => `<label class="qc-check-item"><input type="checkbox" value="${esc(c)}" id="qck-${i}"><span>${esc(c)}</span></label>`).join('')}</div>
+        <div style="margin-top:10px"><label>Upload Foto Bukti Inspeksi QC (Maks 5 Foto)</label><div id="qc-dz"></div></div>
+        <div style="margin-top:10px"><label>Catatan Inspeksi QC (Wajib jika Gagal)</label><textarea id="qc-note" placeholder="Catatan hasil pengecekan..."></textarea></div>
+        <div style="display:flex;gap:10px;margin-top:14px">
+          <button class="btn" style="flex:1" id="qc-pass">✓ Lolos QC (Ke Kasir + WA)</button>
+          <button class="btn danger" style="flex:1" id="qc-fail">✕ Gagal QC (Return Teknisi)</button>
+        </div>`, { lg: true });
+      const qcDz = mountDropzone($('#qc-dz', m.el), { max: 5, label: 'Klik atau tarik foto bukti hasil QC' });
+      $('#qc-pass', m.el).onclick = () => {
+        const ch = $$('#qc-c input:checked', m.el).map(x => x.value);
+        if (ch.length < checks.length) { toast('Centang semua checklist sebelum meloloskan QC!', 'red'); return; }
+        simpanInspeksiQC(t.id, user.id, 'Lolos', ch, $('#qc-note', m.el).value);
+        qcDz.getFiles().forEach(f => addLampiran(t.id, user.id, 'Inspeksi QC', f.name, f.url, 'Bukti Lolos QC'));
+        m.close(); toast(`${t.kode} Lolos QC → Siap Kasir & WA Siap Diambil terkirim!`, 'green'); onDone();
+      };
+      $('#qc-fail', m.el).onclick = () => {
+        const note = $('#qc-note', m.el).value.trim();
+        if (!note) { toast('Isi catatan kerusakan agar teknisi tahu bagian yang harus diperbaiki ulang.', 'red'); return; }
+        const ch = $$('#qc-c input:checked', m.el).map(x => x.value);
+        simpanInspeksiQC(t.id, user.id, 'Gagal', ch, note);
+        qcDz.getFiles().forEach(f => addLampiran(t.id, user.id, 'Inspeksi QC', f.name, f.url, 'Bukti Gagal QC'));
+        m.close(); toast(`${t.kode} Gagal QC → dikembalikan ke Teknisi!`, 'red'); onDone();
+      };
+    }
+
+    // 1. DASBOR QC (Visual Charts: Donut Pass Rate + Bar Volume per Kategori)
+    if (v === 'dasbor') {
+      const d = T(), qIn = d.tiket.filter(t => t.status === 'Siap QC'), ret = d.tiket.filter(t => t.returnQc);
+      const tot = d.qcInspeksi.length, pass = d.qcInspeksi.filter(x => x.hasil === 'Lolos').length, fail = tot - pass;
+      const rate = tot ? Math.round(pass / tot * 100) : 100;
+      const passDonut = svgDonut([
+        { label: 'Lolos QC', val: pass, color: '#647D11' },
+        { label: 'Gagal QC (Rework)', val: fail, color: '#D81919' }
+      ], rate + '%', 'Pass Rate');
+      const katBar = svgBarChart(['HP', 'Laptop', 'PC'].map(k => ({
+        label: `Kategori ${k}`,
+        val: d.tiket.filter(t => by(d.perangkat, t.perangkatId)?.kategori === k).length,
+        color: k === 'HP' ? '#647D11' : k === 'Laptop' ? '#29351F' : '#D97706'
+      })));
+      main.innerHTML = `
+        <div class="kpi-grid">
+          <div class="kpi-card red"><span class="kpi-label">Antrean Siap QC</span><span class="kpi-val">${qIn.length}</span><span class="kpi-sub">Masuk dari teknisi</span></div>
+          <div class="kpi-card olive"><span class="kpi-label">QC Pass Rate</span><span class="kpi-val">${rate}%</span><span class="kpi-sub">${pass} dari ${tot} inspeksi lolos</span></div>
+          <div class="kpi-card amber"><span class="kpi-label">Internal Rework Aktif</span><span class="kpi-val">${ret.length}</span><span class="kpi-sub">Sedang diperbaiki ulang teknisi</span></div>
+          <div class="kpi-card"><span class="kpi-label">Total Inspeksi</span><span class="kpi-val">${tot}</span><span class="kpi-sub">Tercatat di sistem</span></div>
+        </div>
+        <div class="grid-2-eq">
+          <div class="card"><h2 style="margin-bottom:14px">Rasio Pass Rate vs Internal Rework</h2>${passDonut}</div>
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><h2>Volume Unit per Kategori Perangkat</h2><a class="btn danger sm" href="qc.html?v=antrean">Mulai Inspeksi</a></div>
+            ${katBar}
+          </div>
+        </div>`;
+      return;
+    }
+
+    // 2. ANTREAN INSPEKSI (Kanban / DataTable Toggle)
+    if (v === 'antrean') {
+      let mode = 'kanban';
+      function paintQ() {
+        const d = T(), siap = d.tiket.filter(t => t.status === 'Siap QC').map(tiketView), ret = d.tiket.filter(t => t.returnQc).map(tiketView), done = d.tiket.filter(t => t.status === 'Selesai').map(tiketView);
+        main.innerHTML = `
+          <div class="page-head">
+            <div class="small muted">Klik kartu pada kolom <b>Siap QC</b> untuk membuka Checklist Inspeksi & upload bukti QC.</div>
+            <div class="period-pills"><button class="${mode === 'kanban' ? 'on' : ''}" id="q-kb">Kanban QC</button><button class="${mode === 'list' ? 'on' : ''}" id="q-ls">DataTable</button></div>
+          </div><div id="q-view"></div>`;
+        $('#q-kb').onclick = () => { mode = 'kanban'; paintQ(); };
+        $('#q-ls').onclick = () => { mode = 'list'; paintQ(); };
+        if (mode === 'kanban') {
+          const cols = [['Siap QC', siap, 'amber'], ['Gagal QC (Return)', ret, 'red'], ['Lolos QC (Siap Kasir)', done, 'green']];
+          $('#q-view').innerHTML = `<div class="kanban cols-3">${cols.map(([lbl, arr, clr]) => `
+            <div class="kb-col">
+              <div class="kb-head"><b>${lbl}</b><span class="badge ${clr}">${arr.length}</span></div>
+              ${arr.map(t => `<div class="kb-card ${clr === 'red' ? 'urgent' : ''}" data-ins="${t.id}">
+                <div style="display:flex;justify-content:space-between"><span class="mono small"><b>${t.kode}</b></span><span class="badge gray">${t.perangkat.kategori}</span></div>
+                <b>${esc(t.perangkat.merek)} ${esc(t.perangkat.model)}</b>
+                <div class="small muted">${esc(t.hasilDiagnosa || t.keluhan)}</div>
+                ${lbl === 'Siap QC' ? `<button class="btn danger sm" style="margin-top:4px">Buka Checklist QC</button>` : ''}
+              </div>`).join('') || '<div class="small muted" style="padding:12px">Kosong</div>'}
+            </div>`).join('')}</div>`;
+          $$('[data-ins]', main).forEach(el => el.onclick = () => { const tk = by(d.tiket, Number(el.dataset.ins)); if (tk.status === 'Siap QC') openInspectModal(tk.id, paintQ); });
+        } else {
+          const box = $('#q-view');
+          box._afterDraw = el => $$('[data-ins]', el).forEach(b => b.onclick = () => openInspectModal(Number(b.dataset.ins), paintQ));
+          renderDataTable(box, {
+            searchPlaceholder: 'Cari unit Siap QC...',
+            rows: siap.map(t => ({ ...t, _search: `${t.kode} ${t.perangkat.model} ${t.perangkat.kategori}` })),
+            emptyText: 'Tidak ada unit dalam antrean Siap QC.',
+            columns: [
+              { label: 'Kode', render: t => `<span class="mono"><b>${t.kode}</b></span>` },
+              { label: 'Unit', render: t => `${esc(t.perangkat.merek)} ${esc(t.perangkat.model)} (${t.perangkat.kategori})` },
+              { label: 'Teknisi', render: t => t.teknisi ? esc(t.teknisi.nama) : '—' },
+              { label: 'Diagnosa', render: t => `<span class="small">${esc(t.hasilDiagnosa || t.keluhan)}</span>` },
+              { label: 'Aksi', right: true, render: t => `<button class="btn danger sm" data-ins="${t.id}">Inspeksi</button>` }
+            ]
+          });
+        }
+      }
+      paintQ();
+      return;
+    }
+
+    // 3. STANDAR CHECKLIST (Read-Only — Master Dikelola Admin)
+    if (v === 'checklist') {
+      let kat = 'HP';
+      function paintCL() {
+        const d = T(), items = d.qcStandar[kat] || [];
+        main.innerHTML = `
+          <div class="page-head">
+            <div class="period-pills">${['HP','Laptop','PC'].map(k => `<button class="${k === kat ? 'on' : ''}" data-k="${k}">${k}</button>`).join('')}</div>
+            <span class="badge dark">Master dikelola oleh Admin (Read-Only)</span>
+          </div>
+          <div class="card">
+            <h2 style="margin-bottom:10px">Standar Checklist QC — Kategori ${kat} (${items.length} item)</h2>
+            ${items.map((it, i) => `<div class="line-item"><span>${i + 1}. ${esc(it)}</span><span class="badge green">Wajib Cek</span></div>`).join('')}
+          </div>`;
+        $$('[data-k]', main).forEach(b => b.onclick = () => { kat = b.dataset.k; paintCL(); });
+      }
+      paintCL();
+      return;
+    }
+
+    // 4. UNIT RETURN QC
+    if (v === 'return-qc') {
+      const d = T(), box = document.createElement('div'); main.appendChild(box);
+      renderDataTable(box, {
+        searchPlaceholder: 'Cari unit return QC...',
+        rows: d.tiket.filter(t => t.returnQc).map(t => { const tv = tiketView(t); return { ...tv, _search: `${tv.kode} ${tv.perangkat.model}` }; }),
+        emptyText: 'Tidak ada unit yang sedang di-rework teknisi.',
+        rowClass: () => 'row-critical',
+        columns: [
+          { label: 'Kode', render: t => `<span class="mono"><b>${t.kode}</b></span>` },
+          { label: 'Unit', render: t => `${esc(t.perangkat.merek)} ${esc(t.perangkat.model)}` },
+          { label: 'Teknisi', render: t => t.teknisi ? esc(t.teknisi.nama) : '—' },
+          { label: 'Status', render: t => statusBadge(t.status) }
+        ]
+      });
+      return;
+    }
+
+    // 5. RIWAYAT INSPEKSI
+    const d = T(), box = document.createElement('div'); main.appendChild(box);
+    renderDataTable(box, {
+      searchPlaceholder: 'Cari riwayat inspeksi QC...',
+      rows: [...d.qcInspeksi].reverse().map(q => { const tv = tiketView(by(d.tiket, q.tiketId)); return { ...q, tv, _search: `${tv?.kode} ${tv?.perangkat.model} ${q.hasil} ${q.catatan}` }; }),
+      rowClass: q => q.hasil === 'Gagal' ? 'row-critical' : '',
+      columns: [
+        { label: 'Waktu', render: q => `<span class="small">${fmtDT(q.waktu)}</span>` },
+        { label: 'Kode', render: q => `<span class="mono"><b>${q.tv?.kode || '-'}</b></span>` },
+        { label: 'Unit', render: q => q.tv ? `${esc(q.tv.perangkat.merek)} ${esc(q.tv.perangkat.model)}` : '-' },
+        { label: 'Hasil', render: q => `<span class="badge ${q.hasil === 'Lolos' ? 'green' : 'red'}">${q.hasil}</span>` },
+        { label: 'Checklist', render: q => `${q.checklist.length} item` },
+        { label: 'Catatan', render: q => `<span class="small">${esc(q.catatan || '—')}</span>` }
+      ]
+    });
+  }
+});
+</script>
+</body></html>

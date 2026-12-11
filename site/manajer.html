@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SERASI | Executive Manajer</title><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<script src="js/data.js"></script><script src="js/app.js"></script>
+<script>
+const v = new URLSearchParams(location.search).get('v') || 'dasbor';
+const META = {
+  dasbor: ['Dashboard Analitik', ''],
+  keuangan: ['Laporan Keuangan (COA)', ''],
+  'kpi-tim': ['KPI Tim', ''],
+  ulasan: ['Ulasan & Rating', ''],
+  'claim-alert': ['Review Claim Alert', ''],
+  prediksi: ['Prediksi Sparepart (DSS)', '']
+};
+const [tTitle, tSub] = META[v] || META.dasbor;
+
+mountShell({
+  role: 'Manajer',
+  active: META[v] ? v : 'dasbor',
+  title: tTitle,
+  subtitle: tSub,
+  render(main, user) {
+    // 1. DASHBOARD ANALITIK
+    if (v === 'dasbor') {
+      let period = '30';
+      function paintD() {
+        const d = T(), mult = { '7': 0.25, '30': 1, '90': 2.8, '365': 11 }[period];
+        const aktif = d.tiket.filter(t => !['Diserahkan','Dibatalkan'].includes(t.status)).length;
+        const alerts = d.klaim.filter(k => k.isAlert && k.statusReview === 'Menunggu Review').length;
+        const avgCsat = d.feedback.length ? (d.feedback.reduce((s, f) => s + f.rating, 0) / d.feedback.length).toFixed(1) : '4.7';
+        const preds = hitungPrediksiSparepart().filter(p => p.restock);
+        const tren = [['Jul', 24, 2], ['Agu', 28, 3], ['Sep', 31, 2], ['Okt', 29, 4], ['Nov', 34, 3], ['Des', Math.round(32 * Math.min(2, mult)), 4]];
+
+        const sumAk = k => d.kasTransaksi.filter(x => x.kodeAkun === k).reduce((s, x) => s + Number(x.nominal || 0), 0);
+        const totPend = ['401','402','403'].reduce((s, k) => s + sumAk(k), 0);
+        const totBeb = ['501','502','503'].reduce((s, k) => s + sumAk(k), 0);
+        const coaDonut = svgDonut([
+          { label: 'Pendapatan (401–403)', val: totPend, display: rp(totPend), color: '#647D11' },
+          { label: 'Beban & Klaim (501–503)', val: totBeb, display: rp(totBeb), color: '#D81919' }
+        ], rp(totPend - totBeb).replace('Rp ', ''), 'Laba (Rp)');
+        const csatBar = svgBarChart([5,4,3,2,1].map(b => ({ label: `${b} Bintang (${'★'.repeat(b)})`, val: d.feedback.filter(f => f.rating === b).length, color: b >= 4 ? '#647D11' : b === 3 ? '#D97706' : '#D81919' })));
+
+        main.innerHTML = `
+          <div class="page-head">
+            <div class="small muted">Ringkasan periode <b>${period} hari terakhir</b></div>
+            <div class="period-pills">${['7','30','90','365'].map(p => `<button class="${p === period ? 'on' : ''}" data-p="${p}">${p} Hari</button>`).join('')}</div>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi-card"><span class="kpi-label">Tiket Aktif</span><span class="kpi-val">${aktif}</span><span class="kpi-sub">Total ${d.tiket.length} tiket di sistem</span></div>
+            <div class="kpi-card olive"><span class="kpi-label">Kepatuhan SLA</span><span class="kpi-val">88%</span><span class="kpi-sub">Target ${d.meta.kpiTargets?.slaTeknisi || 85}% (Aman)</span></div>
+            <a href="manajer.html?v=claim-alert" class="kpi-card red"><span class="kpi-label">Claim Alert Pending</span><span class="kpi-val">${alerts}</span><span class="kpi-sub">Klik untuk tinjau klaim →</span></a>
+            <a href="manajer.html?v=ulasan" class="kpi-card"><span class="kpi-label">Rata-rata CSAT</span><span class="kpi-val">${avgCsat} / 5</span><span class="kpi-sub">${d.feedback.length} ulasan pelanggan →</span></a>
+          </div>
+          <div class="grid-2-eq" style="margin-bottom:16px">
+            <div class="card">
+              <h2 style="margin-bottom:14px">Tren Servis Baru vs Klaim Garansi</h2>
+              <div style="display:flex;align-items:flex-end;justify-content:space-around;height:150px;padding-top:10px">
+                ${tren.map(([b, s, k]) => `<div style="text-align:center"><div style="display:flex;align-items:flex-end;gap:4px;height:120px"><div style="width:18px;height:${Math.min(115, s * 3)}px;background:var(--green);border-radius:4px 4px 0 0" title="Servis: ${s}"></div><div style="width:18px;height:${Math.max(12, k * 8)}px;background:var(--red);border-radius:4px 4px 0 0" title="Klaim: ${k}"></div></div><div class="small muted" style="margin-top:4px">${b}</div></div>`).join('')}
+              </div>
+              <div class="small muted" style="margin-top:8px">■ <b style="color:var(--green)">Olive:</b> Servis Baru &nbsp; ■ <b style="color:var(--red)">Merah:</b> Klaim Garansi</div>
+            </div>
+            <div class="card"><h2 style="margin-bottom:14px">Proporsi Pendapatan vs Beban (COA)</h2>${coaDonut}</div>
+          </div>
+          <div class="grid-2-eq">
+            <div class="card"><h2 style="margin-bottom:14px">Distribusi Rating CSAT Pelanggan</h2>${csatBar}</div>
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h2>Peringatan Stok Kritis (DSS)</h2><a class="btn danger sm" href="manajer.html?v=prediksi">Detail Prediksi</a></div>
+              ${preds.length ? preds.map(p => `<div class="alert red"><b>${esc(p.nama)}</b> (${p.kode}) — Stok <b>${p.stok}</b>, habis <b>${p.hariHabis} hari</b> (&lt; lead time ${p.lead} hari). Rekomendasi order <b>+${p.recQty} unit</b>.</div>`).join('') : '<div class="alert green">Semua stok sparepart aman.</div>'}
+            </div>
+          </div>`;
+        $$('[data-p]', main).forEach(b => b.onclick = () => { period = b.dataset.p; paintD(); });
+      }
+      paintD();
+      return;
+    }
+
+    // 2. LAPORAN KEUANGAN (COA 6 Akun + Laba Rugi + Rekap Shift + DataTable Kas)
+    if (v === 'keuangan') {
+      const d = T();
+      const sumAkun = kode => d.kasTransaksi.filter(x => x.kodeAkun === kode).reduce((s, x) => s + Number(x.nominal || 0), 0);
+      const totPend = ['401','402','403'].reduce((s, k) => s + sumAkun(k), 0);
+      const totBeb = ['501','502','503'].reduce((s, k) => s + sumAkun(k), 0);
+      const laba = totPend - totBeb;
+      const totCash = d.shiftKasir.reduce((s, sh) => s + sh.cashMasuk, 0);
+      const totQris = d.shiftKasir.reduce((s, sh) => s + sh.qrisMasuk, 0);
+
+      main.innerHTML = `
+        <div class="kpi-grid">
+          <div class="kpi-card olive"><span class="kpi-label">Total Pendapatan (401–403)</span><span class="kpi-val">${rp(totPend)}</span><span class="kpi-sub">Jasa, Sparepart & Diagnosa</span></div>
+          <div class="kpi-card red"><span class="kpi-label">Total Beban (501–503)</span><span class="kpi-val">${rp(totBeb)}</span><span class="kpi-sub">HPP, Klaim Garansi & Kas Keluar</span></div>
+          <div class="kpi-card"><span class="kpi-label">Laba Operasional</span><span class="kpi-val" style="color:${laba >= 0 ? 'var(--green)' : 'var(--red)'}">${rp(laba)}</span><span class="kpi-sub">Pendapatan dikurangi Beban</span></div>
+          <div class="kpi-card amber"><span class="kpi-label">Cash vs QRIS</span><span class="kpi-val">${rp(totCash + totQris)}</span><span class="kpi-sub">Cash ${rp(totCash)} · QRIS ${rp(totQris)}</span></div>
+        </div>
+        <div class="grid-2-eq" style="margin-bottom:16px">
+          <div class="card">
+            <h2 style="margin-bottom:10px">Laporan Laba Rugi (6 Kode Akun COA)</h2>
+            ${d.coaAkun.map(a => `<div class="line-item"><span><span class="mono badge ${a.tipe === 'Pendapatan' ? 'green' : 'red'}">${a.kode}</span> ${esc(a.nama)}</span><b>${rp(sumAkun(a.kode))}</b></div>`).join('')}
+            <div class="line-item total"><span>Laba Bersih Operasional</span><span style="color:var(--green)">${rp(laba)}</span></div>
+          </div>
+          <div class="card">
+            <h2 style="margin-bottom:10px">Rekap Shift Kasir Harian</h2>
+            ${d.shiftKasir.map(sh => `<div class="line-item"><span><b>Shift #${sh.id}</b> · ${esc(by(d.users, sh.csId)?.nama || '-')}<div class="small muted">Cash ${rp(sh.cashMasuk)} · QRIS ${rp(sh.qrisMasuk)} · Keluar ${rp(sh.kasKeluar)}</div></span><span style="text-align:right"><span class="badge ${sh.status === 'Buka' ? 'green' : 'gray'}">${sh.status}</span><div class="small"><b>${rp(sh.saldoAkhir)}</b></div></span></div>`).join('')}
+          </div>
+        </div>
+        <div id="kas-dt"></div>`;
+      renderDataTable($('#kas-dt'), {
+        searchPlaceholder: 'Cari transaksi kas atau kode COA...',
+        rows: [...d.kasTransaksi].reverse().map(k => ({ ...k, _search: `${k.kodeAkun} ${k.metode} ${k.ket} ${k.jenisArus}` })),
+        columns: [
+          { label: 'Waktu', render: k => `<span class="small">${fmtDT(k.waktu)}</span>` },
+          { label: 'COA', render: k => `<span class="mono badge dark">${k.kodeAkun}</span>` },
+          { label: 'Arus', render: k => `<span class="badge ${k.jenisArus === 'Masuk' ? 'green' : 'red'}">${k.jenisArus}</span>` },
+          { label: 'Metode', render: k => k.metode },
+          { label: 'Keterangan', render: k => `<span class="small">${esc(k.ket)}</span>` },
+          { label: 'Nominal', right: true, render: k => `<b>${rp(k.nominal)}</b>` }
+        ]
+      });
+      return;
+    }
+
+    // 3. KPI TIM (Leaderboard + Manajer Atur Target KPI)
+    if (v === 'kpi-tim') {
+      let roleFlt = 'Semua';
+      function paintKpi() {
+        const d = T(), tg = d.meta.kpiTargets || { slaTeknisi: 85, passRateQc: 90, csatCs: 4.5 };
+        const csTargetPct = Math.round((tg.csatCs / 5) * 100);
+        const team = [
+          { nama: 'Dimas Pratama', role: 'Teknisi', metrik: 'Kepatuhan SLA 92% · Rework 8%', aktual: 92, target: tg.slaTeknisi },
+          { nama: 'Sari Anindya', role: 'Teknisi', metrik: 'Kepatuhan SLA 81% · Rework 14%', aktual: 81, target: tg.slaTeknisi },
+          { nama: 'Agus Salim', role: 'Teknisi', metrik: 'Kepatuhan SLA 95% · Rework 5%', aktual: 95, target: tg.slaTeknisi },
+          { nama: 'Fajar Nugroho', role: 'QC', metrik: 'Pass Rate 96% · Deteksi Rework 100%', aktual: 96, target: tg.passRateQc },
+          { nama: 'Rina Wulandari', role: 'CS', metrik: 'CSAT 4.7/5 · Ketepatan Shift Kasir 100%', aktual: 94, target: csTargetPct }
+        ].filter(x => roleFlt === 'Semua' || x.role === roleFlt);
+        main.innerHTML = `
+          <div class="page-head">
+            <div class="period-pills">${['Semua','Teknisi','QC','CS'].map(r => `<button class="${r === roleFlt ? 'on' : ''}" data-rf="${r}">${r}</button>`).join('')}</div>
+            <button class="btn danger sm" id="btn-tg">Atur Target KPI</button>
+          </div>
+          <div class="card">
+            <h2 style="margin-bottom:14px">Leaderboard KPI Tim</h2>
+            ${team.sort((a, b) => b.aktual - a.aktual).map((t, idx) => `
+              <div class="bar-row">
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                  <span><b>#${idx + 1} ${esc(t.nama)}</b> <span class="badge dark">${t.role}</span> <span class="small muted">· ${esc(t.metrik)}</span></span>
+                  <span><b>${t.aktual}%</b> <span class="small muted">/ Target ${t.target}%</span> <span class="badge ${t.aktual >= t.target ? 'green' : 'red'}">${t.aktual >= t.target ? 'Tercapai' : 'Perlu Pembinaan'}</span></span>
+                </div>
+                <div class="bar-track ${t.aktual < t.target ? 'red' : ''}"><i style="width:${t.aktual}%"></i></div>
+              </div>`).join('')}
+          </div>`;
+        $$('[data-rf]', main).forEach(b => b.onclick = () => { roleFlt = b.dataset.rf; paintKpi(); });
+        $('#btn-tg').onclick = () => {
+          const m = modal(`<h2>Atur Target KPI Tim</h2><form id="f-tg" class="form-grid" style="margin-top:12px">
+            <div><label>Target SLA Teknisi (%)</label><input id="tg-sla" type="number" min="50" max="100" value="${tg.slaTeknisi}" required></div>
+            <div><label>Target Pass Rate QC (%)</label><input id="tg-qc" type="number" min="50" max="100" value="${tg.passRateQc}" required></div>
+            <div class="full"><label>Target CSAT CS (1.0 – 5.0)</label><input id="tg-cs" type="number" step="0.1" min="1" max="5" value="${tg.csatCs}" required></div>
+            <div class="full" style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn secondary" data-close>Batal</button><button class="btn danger" type="submit">Simpan Target</button></div></form>`);
+          $('#f-tg', m.el).onsubmit = e => {
+            e.preventDefault();
+            d.meta.kpiTargets = { slaTeknisi: Number($('#tg-sla', m.el).value), passRateQc: Number($('#tg-qc', m.el).value), csatCs: Number($('#tg-cs', m.el).value) };
+            addAudit(user.id, 'UPDATE_KPI_TARGET', 'meta', `Target KPI diperbarui: SLA ${d.meta.kpiTargets.slaTeknisi}%, QC ${d.meta.kpiTargets.passRateQc}%, CSAT ${d.meta.kpiTargets.csatCs}`);
+            DB.save(); m.close(); toast('Target KPI tim diperbarui', 'green'); paintKpi();
+          };
+        };
+      }
+      paintKpi();
+      return;
+    }
+
+    // 3B. ULASAN & RATING CSAT
+    if (v === 'ulasan') {
+      const d = T(), box = document.createElement('div'); main.appendChild(box);
+      renderDataTable(box, {
+        searchPlaceholder: 'Cari ulasan atau pelanggan...',
+        rows: [...d.feedback].reverse().map(f => { const tv = tiketView(by(d.tiket, f.tiketId)); return { ...f, tv, _search: `${tv?.kode} ${tv?.pelanggan.nama} ${f.ulasan}` }; }),
+        columns: [
+          { label: 'Tanggal', render: f => `<span class="small">${fmtDT(f.tanggalSubmit)}</span>` },
+          { label: 'Kode Tiket', render: f => `<span class="mono"><b>${f.tv?.kode || '-'}</b></span>` },
+          { label: 'Pelanggan', render: f => esc(f.tv?.pelanggan.nama || '-') },
+          { label: 'Rating', render: f => `<span style="color:var(--amber);font-weight:800">${'★'.repeat(f.rating)}</span> <span class="small muted">(${f.rating}/5)</span>` },
+          { label: 'Ulasan', render: f => `<span class="small">${esc(f.ulasan || '—')}</span>` }
+        ]
+      });
+      return;
+    }
+
+    // 4. REVIEW CLAIM ALERT
+    if (v === 'claim-alert') {
+      function paintCA() {
+        const d = T(), box = document.createElement('div'); main.innerHTML = ''; main.appendChild(box);
+        const rows = d.klaim.filter(k => k.isAlert).map(k => { const tv = tiketView(by(d.tiket, k.tiketKlaimId)); return { ...k, tv, _search: `${tv?.kode} ${k.alasanAlert} ${k.statusReview}` }; });
+        box._afterDraw = el => {
+          $('#exp-pdf', el).onclick = () => window.print();
+          $$('[data-rev]', el).forEach(b => b.onclick = () => {
+            const k = by(d.klaim, Number(b.dataset.rev));
+            const cat = prompt('Masukkan catatan tinjauan Manajer:', 'Sudah diverifikasi, lanjut sesuai hasil diagnosa teknisi.');
+            if (cat === null) return;
+            k.statusReview = 'Ditinjau'; k.manajerId = user.id; k.catatanManajer = cat; k.tanggalReview = iso();
+            addAudit(user.id, 'REVIEW_ALERT', 'klaim_garansi', `Meninjau alert klaim #${k.id}`); DB.save(); toast('Claim alert ditandai Ditinjau', 'green'); paintCA();
+          });
+        };
+        renderDataTable(box, {
+          searchPlaceholder: 'Cari claim alert...',
+          filterHtml: `<button class="btn secondary sm" id="exp-pdf">Export PDF / Cetak</button>`,
+          rows,
+          rowClass: k => k.statusReview === 'Menunggu Review' ? 'row-critical' : '',
+          columns: [
+            { label: 'Tiket Klaim', render: k => `<span class="mono"><b>${k.tv?.kode || '-'}</b></span>` },
+            { label: 'Unit', render: k => k.tv ? `${esc(k.tv.perangkat.merek)} ${esc(k.tv.perangkat.model)}` : '-' },
+            { label: 'Urutan', render: k => `<span class="badge red">Klaim ke-${k.urutan}</span>` },
+            { label: 'Alasan Alert', render: k => `<span class="small"><b>${esc(k.alasanAlert)}</b></span>` },
+            { label: 'Status', render: k => `<span class="badge ${k.statusReview === 'Ditinjau' ? 'green' : 'amber'}">${k.statusReview}</span>` },
+            { label: 'Aksi', right: true, render: k => k.statusReview === 'Menunggu Review' ? `<button class="btn sm" data-rev="${k.id}">Tandai Ditinjau</button>` : `<span class="small muted">${esc(k.catatanManajer || 'Selesai')}</span>` }
+          ]
+        });
+      }
+      paintCA();
+      return;
+    }
+
+    // 5. PREDIKSI SPAREPART (DSS)
+    const preds = hitungPrediksiSparepart();
+    main.innerHTML = `<div class="card" style="margin-bottom:14px"><div class="small muted"><b>Rumus DSS Rule-Based 30 Hari:</b> avgHarian = SUM(qty 30 hari)/30 · hariHabis = floor(stok/avgHarian) · Restock jika hariHabis &lt; leadTime · rekomendasiQty = ceil(avgHarian × (leadTime + 14) − stok)</div></div><div id="pr-dt"></div>`;
+    renderDataTable($('#pr-dt'), {
+      searchPlaceholder: 'Cari sparepart...',
+      rows: preds.map(p => ({ ...p, _search: `${p.kode} ${p.nama}` })),
+      rowClass: p => p.restock ? 'row-critical' : '',
+      columns: [
+        { label: 'Kode', render: p => `<span class="mono"><b>${p.kode}</b></span>` },
+        { label: 'Nama Part', render: p => `<b>${esc(p.nama)}</b>` },
+        { label: 'Stok', render: p => `<b>${p.stok}</b>` },
+        { label: 'Pakai / Hari', render: p => `${p.avg}` },
+        { label: 'Est. Habis', render: p => `${p.hariHabis >= 999 ? '∞' : p.hariHabis + ' hari'}` },
+        { label: 'Lead Time', render: p => `${p.lead} hari` },
+        { label: 'Status', render: p => `<span class="badge ${p.restock ? 'red' : 'green'}">${p.restock ? 'Perlu Restock' : 'Aman'}</span>` },
+        { label: 'Rekomendasi', right: true, render: p => p.restock ? `<b style="color:var(--red)">Order +${p.recQty} unit</b>` : '—' }
+      ]
+    });
+  }
+});
+</script>
+</body></html>

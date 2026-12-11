@@ -1,5 +1,260 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#d81919"><meta name="description" content="SERASI Sistem Informasi Servis dan Garansi Elektronik"><title>SERASI · Sistem Informasi Servis dan Garansi Elektronik</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="tailwind.css"><link rel="stylesheet" href="workspace.css">
-</head><body><div id="app"></div><div id="toasts" aria-live="polite"></div><script src="data-tables.js"></script><script src="app.js"></script><script src="vendor/qrcode-generator-2.0.4.js"></script><script src="role-flow.js"></script><script src="admin-dashboard.js"></script><script src="system-roles.js"></script><script src="end-to-end.js"></script></body></html>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SERASI | Masuk</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+  body.login-page {
+    margin: 0;
+    min-height: 100vh;
+    background-color: #ffffff;
+    background-image:
+      linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0) 40%, rgba(255,255,255,0.82) 60%, #ffffff 74%),
+      url('assets/login-workshop.png');
+    background-repeat: no-repeat;
+    background-position: left center;
+    background-size: cover;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 32px 8vw;
+    position: relative;
+  }
+  .ver-stamp {
+    position: fixed;
+    top: 14px;
+    right: 20px;
+    text-align: right;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--muted);
+    opacity: .85;
+  }
+  .login-col {
+    width: 100%;
+    max-width: 390px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+    z-index: 2;
+  }
+  .login-brand-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .login-brand-img {
+    height: 40px;
+    width: 40px;
+    object-fit: contain;
+    display: block;
+  }
+  .login-brand-text {
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    color: var(--dark);
+  }
+  .login-card {
+    width: 100%;
+    background: rgba(255, 255, 255, 0.96);
+    border: 1px solid #eef0ea;
+    border-radius: 16px;
+    padding: 30px 28px 24px;
+    box-shadow: 0 14px 40px rgba(41, 53, 31, 0.08);
+  }
+  .login-title {
+    text-align: center;
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    line-height: 1.25;
+    color: var(--dark);
+    margin: 0 0 6px;
+    text-transform: uppercase;
+  }
+  .login-sub {
+    text-align: center;
+    font-size: 12.5px;
+    color: var(--muted);
+    margin: 0 0 22px;
+  }
+  .login-card .field { margin-bottom: 14px; }
+  .login-card label {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--dark);
+    margin-bottom: 6px;
+  }
+  .pw-wrap { position: relative; }
+  .pw-wrap input { padding-right: 40px; }
+  .pw-eye {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: 0;
+    padding: 4px;
+    cursor: pointer;
+    color: var(--muted);
+    display: grid;
+    place-items: center;
+  }
+  .pw-eye:hover { color: var(--dark); }
+  .login-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 2px 0 18px;
+    font-size: 12.5px;
+  }
+  .remember-lbl {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0;
+    font-weight: 500;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .remember-lbl input { width: 15px; height: 15px; accent-color: var(--green); }
+  .forgot-link { color: var(--red); font-weight: 600; font-size: 12.5px; }
+  .forgot-link:hover { text-decoration: underline; }
+  .btn-login-red {
+    width: 100%;
+    padding: 12px 16px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--red);
+    color: #fff;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: filter .15s ease;
+  }
+  .btn-login-red:hover { filter: brightness(.9); }
+  .login-copy {
+    text-align: center;
+    font-size: 11.5px;
+    font-style: italic;
+    color: var(--muted);
+    margin-top: 16px;
+  }
+  .demo-drawer {
+    width: 100%;
+    background: rgba(247, 248, 245, 0.92);
+    border: 1px dashed var(--line);
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .demo-drawer summary {
+    cursor: pointer;
+    font-weight: 700;
+    color: var(--dark);
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .demo-drawer summary::after { content: '▾'; color: var(--green); }
+  .demo-drawer[open] summary::after { content: '▴'; }
+  .demo-drawer .demo-list { margin-top: 8px; line-height: 1.7; }
+  .demo-drawer code { background: #e9efd3; color: var(--dark); padding: 1px 6px; border-radius: 5px; font-weight: 600; }
+
+  @media (max-width: 900px) {
+    body.login-page {
+      justify-content: center;
+      padding: 24px 18px;
+      background-image:
+        linear-gradient(180deg, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.94) 38%, #ffffff 65%),
+        url('assets/login-workshop.png');
+      background-position: center top;
+    }
+  }
+</style>
+</head>
+<body class="login-page">
+  <div class="ver-stamp">
+    SERASI-2026.12<br>
+    SIM SERVICE &amp; WARRANTY
+  </div>
+
+  <div class="login-col">
+    <div class="login-brand-wrap">
+      <img src="assets/serasi-logo.svg" alt="SERASI" class="login-brand-img">
+      <span class="login-brand-text">SERASI</span>
+    </div>
+
+    <form class="login-card" id="f">
+      <h1 class="login-title">SERASI MANAGEMENT<br>SYSTEM</h1>
+      <p class="login-sub">Servis &amp; Klaim Garansi Terintegrasi</p>
+
+      <div class="alert red hidden" id="err"></div>
+
+      <div class="field">
+        <label for="email">User Akses</label>
+        <input id="email" type="email" autocomplete="username" placeholder="email" required>
+      </div>
+
+      <div class="field">
+        <label for="pw">Kata Sandi</label>
+        <div class="pw-wrap">
+          <input id="pw" type="password" autocomplete="current-password" placeholder="••••••••" required>
+          <button type="button" class="pw-eye" id="toggle-pw" aria-label="Tampilkan kata sandi" title="Tampilkan / sembunyikan kata sandi">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="login-row">
+        <label class="remember-lbl"><input type="checkbox" id="remember"> Ingat saya</label>
+        <a href="#" class="forgot-link" id="forgot">Lupa Kata Sandi?</a>
+      </div>
+
+      <button class="btn-login-red" type="submit">Masuk</button>
+
+      <div class="login-copy">© 2026 SERASI</div>
+    </form>
+  </div>
+
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+<script>
+  const u0 = Auth.user();
+  if (u0) location.href = homeFor(u0.role);
+
+  $('#toggle-pw').addEventListener('click', () => {
+    const pw = $('#pw');
+    pw.type = pw.type === 'password' ? 'text' : 'password';
+  });
+
+  $('#forgot').addEventListener('click', e => {
+    e.preventDefault();
+    toast('Hubungi Admin atau Manajer untuk reset kata sandi akun Anda.');
+  });
+
+  $('#f').addEventListener('submit', e => {
+    e.preventDefault();
+    const u = Auth.login($('#email').value, $('#pw').value);
+    if (!u) {
+      const er = $('#err');
+      er.textContent = 'Email atau kata sandi salah.';
+      er.classList.remove('hidden');
+      return;
+    }
+    location.href = homeFor(u.role);
+  });
+</script>
+</body>
+</html>

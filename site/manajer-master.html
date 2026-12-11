@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SERASI | Master Data</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+<script>
+mountShell({
+  role: 'Manajer',
+  active: 'master',
+  title: 'Master Data',
+  subtitle: 'Kelola kategori servis, alasan void garansi, dan daftar sparepart',
+  render(main) {
+    let tab = 'kategori';
+
+    const tabLabels = {
+      kategori: 'Kategori Servis',
+      void: 'Alasan Void',
+      sparepart: 'Sparepart'
+    };
+
+    function paint() {
+      const d = T();
+      const btnText = tab === 'kategori' ? '+ Tambah Kategori' : (tab === 'void' ? '+ Tambah Alasan Void' : '+ Tambah Sparepart');
+
+      let tableHtml = '';
+      if (tab === 'kategori') {
+        tableHtml = `
+          <table>
+            <thead>
+              <tr>
+                <th>Nama</th>
+                <th>Garansi (hari)</th>
+                <th>SLA (jam)</th>
+                <th>Biaya Jasa</th>
+                <th>Biaya Diagnosa</th>
+                <th>Cakupan</th>
+                <th>Status</th>
+                <th class="right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${d.kategori.map(k => `
+                <tr>
+                  <td><b>${esc(k.nama)}</b></td>
+                  <td>${k.garansiHari} hr</td>
+                  <td>${k.slaJam} jam</td>
+                  <td>${rp(k.jasa)}</td>
+                  <td>${rp(k.diagnosa)}</td>
+                  <td class="small muted">${esc(k.cakupan)}</td>
+                  <td><span class="badge ${k.statusAktif !== false ? 'green' : 'gray'}">${k.statusAktif !== false ? 'Aktif' : 'Nonaktif'}</span></td>
+                  <td class="right"><button class="btn secondary sm" data-edit="${k.id}">Ubah</button></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      } else if (tab === 'void') {
+        tableHtml = `
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Nama Alasan</th>
+                <th>Status</th>
+                <th class="right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${d.alasanVoid.map(a => `
+                <tr>
+                  <td class="mono">${a.id}</td>
+                  <td><b>${esc(a.nama)}</b></td>
+                  <td><span class="badge ${a.statusAktif !== false ? 'green' : 'gray'}">${a.statusAktif !== false ? 'Aktif' : 'Nonaktif'}</span></td>
+                  <td class="right"><button class="btn secondary sm" data-edit="${a.id}">Ubah</button></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      } else {
+        tableHtml = `
+          <table>
+            <thead>
+              <tr>
+                <th>Kode</th>
+                <th>Nama Part</th>
+                <th>Stok</th>
+                <th>Min Stok</th>
+                <th>Lead Time (hari)</th>
+                <th>Harga Beli</th>
+                <th>Harga Jual</th>
+                <th class="right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${d.sparepart.map(sp => `
+                <tr>
+                  <td class="mono"><b>${esc(sp.kode)}</b></td>
+                  <td><b>${esc(sp.nama)}</b></td>
+                  <td><span class="badge ${sp.stok <= sp.min ? 'red' : 'green'}">${sp.stok}</span></td>
+                  <td>${sp.min}</td>
+                  <td>${sp.lead} hr</td>
+                  <td>${rp(sp.beli)}</td>
+                  <td>${rp(sp.jual)}</td>
+                  <td class="right"><button class="btn secondary sm" data-edit="${sp.id}">Ubah</button></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      }
+
+      main.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px">
+          <div class="tabs" style="margin-bottom:0;border-bottom:0">
+            ${Object.entries(tabLabels).map(([k, lbl]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${lbl}</button>`).join('')}
+          </div>
+          <button class="btn" id="btn-tambah">${btnText}</button>
+        </div>
+        <div class="card" style="padding:0;overflow:auto">${tableHtml}</div>
+      `;
+
+      $$('[data-tab]', main).forEach(b => {
+        b.onclick = () => {
+          tab = b.dataset.tab;
+          paint();
+        };
+      });
+
+      $('#btn-tambah', main).onclick = () => openFormModal(null);
+      $$('[data-edit]', main).forEach(b => {
+        b.onclick = () => openFormModal(Number(b.dataset.edit));
+      });
+    }
+
+    function openFormModal(editId) {
+      const d = T();
+      const isEdit = editId !== null;
+
+      if (tab === 'kategori') {
+        const row = isEdit ? by(d.kategori, editId) : { nama: '', garansiHari: 30, slaJam: 48, jasa: 100000, diagnosa: 25000, cakupan: '', statusAktif: true };
+        const m = modal(`
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+            <h2>${isEdit ? 'Ubah' : 'Tambah'} Kategori Servis</h2>
+            <button class="btn ghost" data-close>Tutup</button>
+          </div>
+          <form id="master-form" class="form-grid">
+            <div class="full"><label for="f-nama">Nama Kategori</label><input id="f-nama" required value="${esc(row.nama)}"></div>
+            <div><label for="f-garansi">Garansi (hari)</label><input id="f-garansi" type="number" min="0" required value="${row.garansiHari}"></div>
+            <div><label for="f-sla">SLA (jam)</label><input id="f-sla" type="number" min="1" required value="${row.slaJam}"></div>
+            <div><label for="f-jasa">Biaya Jasa (Rp)</label><input id="f-jasa" type="number" min="0" required value="${row.jasa}"></div>
+            <div><label for="f-diagnosa">Biaya Diagnosa (Rp)</label><input id="f-diagnosa" type="number" min="0" required value="${row.diagnosa}"></div>
+            <div class="full"><label for="f-cakupan">Cakupan Garansi</label><textarea id="f-cakupan" required>${esc(row.cakupan)}</textarea></div>
+            <div class="full">
+              <label for="f-aktif">Status</label>
+              <select id="f-aktif">
+                <option value="1" ${row.statusAktif !== false ? 'selected' : ''}>Aktif</option>
+                <option value="0" ${row.statusAktif === false ? 'selected' : ''}>Nonaktif</option>
+              </select>
+            </div>
+            <div class="full" style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">
+              <button type="button" class="btn secondary" data-close>Batal</button>
+              <button type="submit" class="btn" id="btn-simpan-master">Simpan</button>
+            </div>
+          </form>
+        `);
+        $('#master-form', m.el).onsubmit = e => {
+          e.preventDefault();
+          const payload = {
+            nama: $('#f-nama', m.el).value.trim(),
+            garansiHari: Math.max(0, Number($('#f-garansi', m.el).value) || 0),
+            slaJam: Math.max(1, Number($('#f-sla', m.el).value) || 1),
+            jasa: Math.max(0, Number($('#f-jasa', m.el).value) || 0),
+            diagnosa: Math.max(0, Number($('#f-diagnosa', m.el).value) || 0),
+            cakupan: $('#f-cakupan', m.el).value.trim(),
+            statusAktif: $('#f-aktif', m.el).value === '1'
+          };
+          if (!payload.nama || !payload.cakupan) { toast('Lengkapi semua field wajib', 'red'); return; }
+          if (isEdit) Object.assign(row, payload);
+          else d.kategori.push(Object.assign({ id: nextId(d.kategori) }, payload));
+          DB.save();
+          m.close();
+          toast(isEdit ? 'Kategori servis diperbarui' : 'Kategori servis ditambahkan', 'green');
+          paint();
+        };
+      } else if (tab === 'void') {
+        const row = isEdit ? by(d.alasanVoid, editId) : { nama: '', statusAktif: true };
+        const m = modal(`
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+            <h2>${isEdit ? 'Ubah' : 'Tambah'} Alasan Void</h2>
+            <button class="btn ghost" data-close>Tutup</button>
+          </div>
+          <form id="master-form" class="form-grid">
+            <div class="full"><label for="f-nama">Nama Alasan Void</label><input id="f-nama" required value="${esc(row.nama)}"></div>
+            <div class="full">
+              <label for="f-aktif">Status</label>
+              <select id="f-aktif">
+                <option value="1" ${row.statusAktif !== false ? 'selected' : ''}>Aktif</option>
+                <option value="0" ${row.statusAktif === false ? 'selected' : ''}>Nonaktif</option>
+              </select>
+            </div>
+            <div class="full" style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">
+              <button type="button" class="btn secondary" data-close>Batal</button>
+              <button type="submit" class="btn" id="btn-simpan-master">Simpan</button>
+            </div>
+          </form>
+        `);
+        $('#master-form', m.el).onsubmit = e => {
+          e.preventDefault();
+          const nama = $('#f-nama', m.el).value.trim();
+          const statusAktif = $('#f-aktif', m.el).value === '1';
+          if (!nama) { toast('Nama alasan wajib diisi', 'red'); return; }
+          if (isEdit) { row.nama = nama; row.statusAktif = statusAktif; }
+          else d.alasanVoid.push({ id: nextId(d.alasanVoid), nama, statusAktif });
+          DB.save();
+          m.close();
+          toast(isEdit ? 'Alasan void diperbarui' : 'Alasan void ditambahkan', 'green');
+          paint();
+        };
+      } else {
+        const row = isEdit ? by(d.sparepart, editId) : { kode: '', nama: '', stok: 0, min: 2, lead: 5, beli: 0, jual: 0 };
+        const m = modal(`
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+            <h2>${isEdit ? 'Ubah' : 'Tambah'} Sparepart</h2>
+            <button class="btn ghost" data-close>Tutup</button>
+          </div>
+          <form id="master-form" class="form-grid">
+            <div><label for="f-kode">Kode Part</label><input id="f-kode" required value="${esc(row.kode)}"></div>
+            <div><label for="f-nama">Nama Sparepart</label><input id="f-nama" required value="${esc(row.nama)}"></div>
+            <div><label for="f-stok">Stok Tersedia</label><input id="f-stok" type="number" min="0" required value="${row.stok}"></div>
+            <div><label for="f-min">Min Stok</label><input id="f-min" type="number" min="0" required value="${row.min}"></div>
+            <div><label for="f-lead">Lead Time (hari)</label><input id="f-lead" type="number" min="1" required value="${row.lead}"></div>
+            <div><label for="f-beli">Harga Beli (Rp)</label><input id="f-beli" type="number" min="0" required value="${row.beli}"></div>
+            <div class="full"><label for="f-jual">Harga Jual (Rp)</label><input id="f-jual" type="number" min="0" required value="${row.jual}"></div>
+            <div class="full" style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">
+              <button type="button" class="btn secondary" data-close>Batal</button>
+              <button type="submit" class="btn" id="btn-simpan-master">Simpan</button>
+            </div>
+          </form>
+        `);
+        $('#master-form', m.el).onsubmit = e => {
+          e.preventDefault();
+          const kode = $('#f-kode', m.el).value.trim().toUpperCase();
+          const nama = $('#f-nama', m.el).value.trim();
+          if (!kode || !nama) { toast('Kode dan nama part wajib diisi', 'red'); return; }
+          const duplicate = d.sparepart.find(s => s.kode.toUpperCase() === kode && (!isEdit || s.id !== row.id));
+          if (duplicate) { toast('Kode sparepart sudah terdaftar', 'red'); return; }
+          const payload = {
+            kode,
+            nama,
+            stok: Math.max(0, Number($('#f-stok', m.el).value) || 0),
+            min: Math.max(0, Number($('#f-min', m.el).value) || 0),
+            lead: Math.max(1, Number($('#f-lead', m.el).value) || 1),
+            beli: Math.max(0, Number($('#f-beli', m.el).value) || 0),
+            jual: Math.max(0, Number($('#f-jual', m.el).value) || 0)
+          };
+          if (isEdit) Object.assign(row, payload);
+          else d.sparepart.push(Object.assign({ id: nextId(d.sparepart) }, payload));
+          DB.save();
+          m.close();
+          toast(isEdit ? 'Data sparepart diperbarui' : 'Sparepart ditambahkan', 'green');
+          paint();
+        };
+      }
+    }
+
+    paint();
+  }
+});
+</script>
+</body>
+</html>

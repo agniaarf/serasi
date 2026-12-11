@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SERASI | Admin Back-Office</title><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<script src="js/data.js"></script><script src="js/app.js"></script>
+<script>
+const v = new URLSearchParams(location.search).get('v') || 'dasbor';
+const META = {
+  dasbor: ['Dasbor Admin', ''],
+  'master-referensi': ['Master Referensi', ''],
+  'master-coa': ['Master COA', ''],
+  'checklist-qc': ['Standar Checklist QC', ''],
+  'aturan-garansi': ['Aturan Garansi', ''],
+  sparepart: ['Katalog Sparepart', ''],
+  pengguna: ['Manajemen Pengguna', ''],
+  monitoring: ['Monitoring Tiket', ''],
+  ulasan: ['Ulasan & Rating', ''],
+  audit: ['Audit Sistem', '']
+};
+const [tTitle, tSub] = META[v] || META.dasbor;
+
+mountShell({
+  role: 'Admin',
+  active: META[v] ? v : 'dasbor',
+  title: tTitle,
+  subtitle: tSub,
+  render(main, user) {
+    // 1. DASBOR ADMIN (Visual Grafik: Donut Bottleneck Antrean + Bar Distribusi Rating CSAT)
+    if (v === 'dasbor') {
+      const d = T(), sh = activeShift();
+      const qTech = d.tiket.filter(t => ['Antrean','Diagnosa','Pengerjaan'].includes(t.status)).length;
+      const qQc = d.tiket.filter(t => t.status === 'Siap QC').length;
+      const qDone = d.tiket.filter(t => ['Selesai','Diserahkan'].includes(t.status)).length;
+      const kritis = hitungPrediksiSparepart().filter(p => p.restock).length;
+      const avgCsat = d.feedback.length ? (d.feedback.reduce((s, f) => s + f.rating, 0) / d.feedback.length).toFixed(1) : '4.7';
+      const bottleDonut = svgDonut([
+        { label: 'Antrean & Workshop Teknisi', val: qTech, color: '#29351F' },
+        { label: 'Antrean Inspeksi QC', val: qQc, color: '#D97706' },
+        { label: 'Selesai / Diserahkan', val: qDone, color: '#647D11' },
+        { label: 'Dibatalkan / Void', val: d.tiket.filter(t => t.status === 'Dibatalkan').length, color: '#D81919' }
+      ], d.tiket.length, 'Total Tiket');
+      const starBar = svgBarChart([5,4,3,2,1].map(b => ({
+        label: `${b} Bintang (${'★'.repeat(b)})`,
+        val: d.feedback.filter(f => f.rating === b).length,
+        color: b >= 4 ? '#647D11' : b === 3 ? '#D97706' : '#D81919'
+      })));
+      main.innerHTML = `
+        <div class="kpi-grid">
+          <div class="kpi-card"><span class="kpi-label">Pengguna Aktif</span><span class="kpi-val">${d.users.filter(u => u.statusAktif !== false).length}</span><span class="kpi-sub">5 Peran Terpisah</span></div>
+          <div class="kpi-card olive"><span class="kpi-label">Shift Kasir Aktif</span><span class="kpi-val">${sh ? 'Buka #' + sh.id : 'Tutup'}</span><span class="kpi-sub">${sh ? rp(sh.saldoAkhir) : 'Tidak ada shift aktif'}</span></div>
+          <div class="kpi-card amber"><span class="kpi-label">Rata-rata Rating CSAT</span><span class="kpi-val">${avgCsat} / 5</span><span class="kpi-sub">${d.feedback.length} ulasan pelanggan</span></div>
+          <div class="kpi-card red"><span class="kpi-label">Sparepart Kritis</span><span class="kpi-val">${kritis}</span><span class="kpi-sub">Di bawah lead time restock</span></div>
+        </div>
+        <div class="grid-2-eq">
+          <div class="card"><h2 style="margin-bottom:14px">Distribusi Beban Tiket per Tahap (Bottleneck)</h2>${bottleDonut}</div>
+          <div class="card"><h2 style="margin-bottom:14px">Distribusi Rating CSAT Pelanggan</h2>${starBar}</div>
+        </div>`;
+      return;
+    }
+
+    // 2B. MASTER COA (CRUD 6+ Kode Akun Keuangan)
+    if (v === 'master-coa') {
+      function paintCOA() {
+        const d = T(), box = document.createElement('div'); main.innerHTML = ''; main.appendChild(box);
+        box._afterDraw = el => {
+          $('#add-coa', el).onclick = () => openCOA(null);
+          $$('[data-ecoa]', el).forEach(b => b.onclick = () => openCOA(d.coaAkun.find(a => a.kode === b.dataset.ecoa)));
+          $$('[data-dcoa]', el).forEach(b => b.onclick = () => { if (!confirm('Hapus kode akun COA ini?')) return; d.coaAkun = d.coaAkun.filter(a => a.kode !== b.dataset.dcoa); DB.save(); paintCOA(); });
+        };
+        renderDataTable(box, {
+          searchPlaceholder: 'Cari kode atau nama akun COA...',
+          filterHtml: `<button class="btn danger sm" id="add-coa">+ Tambah Kode COA</button>`,
+          rows: d.coaAkun.map(a => ({ ...a, _search: `${a.kode} ${a.nama} ${a.tipe}` })),
+          columns: [
+            { label: 'Kode Akun', render: a => `<span class="mono badge dark">${esc(a.kode)}</span>` },
+            { label: 'Nama Akun', render: a => `<b>${esc(a.nama)}</b>` },
+            { label: 'Tipe Akun', render: a => `<span class="badge ${a.tipe === 'Pendapatan' ? 'green' : 'red'}">${a.tipe}</span>` },
+            { label: 'Aksi', right: true, render: a => `<div class="icon-actions"><button class="icon-btn" data-ecoa="${esc(a.kode)}" title="Edit">${IC.edit}</button><button class="icon-btn red" data-dcoa="${esc(a.kode)}" title="Hapus">${IC.trash}</button></div>` }
+          ]
+        });
+        function openCOA(a) {
+          const m = modal(`<h2>${a ? 'Edit' : 'Tambah'} Kode Akun COA</h2><form id="f-coa" class="form-grid" style="margin-top:12px">
+            <div><label>Kode Akun</label><input id="c-k" value="${esc(a?.kode || '')}" ${a ? 'readonly' : ''} required placeholder="404"></div>
+            <div><label>Tipe Akun</label><select id="c-t"><option ${a?.tipe === 'Pendapatan' ? 'selected' : ''}>Pendapatan</option><option ${a?.tipe === 'Beban' ? 'selected' : ''}>Beban</option></select></div>
+            <div class="full"><label>Nama Akun</label><input id="c-n" value="${esc(a?.nama || '')}" required placeholder="Nama akun akuntansi"></div>
+            <div class="full" style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn secondary" data-close>Batal</button><button class="btn danger" type="submit">Simpan</button></div></form>`);
+          $('#f-coa', m.el).onsubmit = e => {
+            e.preventDefault();
+            const obj = { kode: $('#c-k', m.el).value.trim(), nama: $('#c-n', m.el).value.trim(), tipe: $('#c-t', m.el).value };
+            if (a) Object.assign(a, obj); else d.coaAkun.push(obj);
+            addAudit(user.id, 'SAVE_COA', 'coa_akun', `Simpan akun COA ${obj.kode} (${obj.nama})`); DB.save(); m.close(); paintCOA();
+          };
+        }
+      }
+      paintCOA();
+      return;
+    }
+
+    // 2C. STANDAR CHECKLIST QC (Dipindah ke Admin — Master CRUD)
+    if (v === 'checklist-qc') {
+      let kat = 'HP';
+      function paintCL() {
+        const d = T(), items = d.qcStandar[kat] || [];
+        main.innerHTML = `
+          <div class="page-head">
+            <div class="period-pills">${['HP','Laptop','PC'].map(k => `<button class="${k === kat ? 'on' : ''}" data-k="${k}">${k}</button>`).join('')}</div>
+            <form id="f-cl" style="display:flex;gap:8px;flex:1;max-width:460px"><input id="cl-in" placeholder="Tambah item checklist standar untuk ${kat}..." required><button class="btn danger sm" type="submit">+ Tambah Item</button></form>
+          </div>
+          <div class="card">
+            <h2 style="margin-bottom:10px">Master Standar Checklist QC — ${kat} (${items.length} item)</h2>
+            ${items.map((it, i) => `<div class="line-item"><span>${i + 1}. ${esc(it)}</span><button class="icon-btn red" data-del="${i}" title="Hapus">${IC.trash}</button></div>`).join('')}
+          </div>`;
+        $$('[data-k]', main).forEach(b => b.onclick = () => { kat = b.dataset.k; paintCL(); });
+        $('#f-cl').onsubmit = e => { e.preventDefault(); d.qcStandar[kat].push($('#cl-in').value.trim()); addAudit(user.id, 'UPDATE_QC_STD', 'qc_standar', `Tambah item QC ${kat}`); DB.save(); toast('Item checklist ditambahkan', 'green'); paintCL(); };
+        $$('[data-del]', main).forEach(b => b.onclick = () => { d.qcStandar[kat].splice(Number(b.dataset.del), 1); DB.save(); paintCL(); });
+      }
+      paintCL();
+      return;
+    }
+
+    // 6B. ULASAN & RATING CSAT (Read-Only)
+    if (v === 'ulasan') {
+      const d = T(), box = document.createElement('div'); main.appendChild(box);
+      renderDataTable(box, {
+        searchPlaceholder: 'Cari ulasan atau pelanggan...',
+        rows: [...d.feedback].reverse().map(f => { const tv = tiketView(by(d.tiket, f.tiketId)); return { ...f, tv, _search: `${tv?.kode} ${tv?.pelanggan.nama} ${f.ulasan}` }; }),
+        columns: [
+          { label: 'Tanggal', render: f => `<span class="small">${fmtDT(f.tanggalSubmit)}</span>` },
+          { label: 'Kode Tiket', render: f => `<span class="mono"><b>${f.tv?.kode || '-'}</b></span>` },
+          { label: 'Pelanggan', render: f => esc(f.tv?.pelanggan.nama || '-') },
+          { label: 'Rating', render: f => `<span style="color:var(--amber);font-weight:800">${'★'.repeat(f.rating)}</span> <span class="small muted">(${f.rating}/5)</span>` },
+          { label: 'Ulasan', render: f => `<span class="small">${esc(f.ulasan || '—')}</span>` }
+        ]
+      });
+      return;
+    }
+
+    // 2. MASTER REFERENSI (1 DataTable Dinamis + Tambah Master + Edit/Delete/+ Kelola Item Popup)
+    if (v === 'master-referensi') {
+      function paintMR() {
+        const d = T(), box = document.createElement('div'); main.innerHTML = ''; main.appendChild(box);
+        const rows = d.masterGrup.map(g => {
+          const induk = g.indukId ? by(d.masterGrup, g.indukId)?.nama : '—';
+          const cnt = d.masterItem.filter(i => i.grupId === g.id).length;
+          return { ...g, indukNama: induk, itemCount: cnt, _search: `${g.kode} ${g.nama} ${induk}` };
+        });
+        box._afterDraw = el => {
+          $('#add-mg', el).onclick = () => openGrupModal(null);
+          $$('[data-edg]', el).forEach(b => b.onclick = () => openGrupModal(by(d.masterGrup, Number(b.dataset.edg))));
+          $$('[data-delg]', el).forEach(b => b.onclick = () => {
+            const id = Number(b.dataset.delg);
+            if (!confirm('Hapus master grup ini beserta itemnya?')) return;
+            d.masterGrup = d.masterGrup.filter(x => x.id !== id);
+            d.masterItem = d.masterItem.filter(x => x.grupId !== id);
+            addAudit(user.id, 'DELETE_MASTER', 'master_grup', `Menghapus grup master #${id}`); DB.save(); toast('Master grup dihapus', 'red'); paintMR();
+          });
+          $$('[data-items]', el).forEach(b => b.onclick = () => openItemsModal(by(d.masterGrup, Number(b.dataset.items))));
+        };
+        renderDataTable(box, {
+          searchPlaceholder: 'Cari kode atau nama master referensi...',
+          filterHtml: `<button class="btn danger sm" id="add-mg">+ Tambah Master</button>`,
+          rows,
+          columns: [
+            { label: 'Kode', render: g => `<span class="mono"><b>${esc(g.kode)}</b></span>` },
+            { label: 'Nama Master', render: g => `<b>${esc(g.nama)}</b>` },
+            { label: 'Master Induk', render: g => g.indukNama !== '—' ? `<span class="badge dark">${esc(g.indukNama)}</span>` : '<span class="muted">—</span>' },
+            { label: 'Jumlah Item', render: g => `<span class="badge green">${g.itemCount} item</span>` },
+            { label: 'Aksi', right: true, render: g => `<div class="icon-actions">
+              <button class="icon-btn olive" data-items="${g.id}" title="Kelola Item (+)">${IC.plusSm}</button>
+              <button class="icon-btn" data-edg="${g.id}" title="Edit Master">${IC.edit}</button>
+              <button class="icon-btn red" data-delg="${g.id}" title="Hapus Master">${IC.trash}</button>
+            </div>` }
+          ]
+        });
+
+        function openGrupModal(g) {
+          const m = modal(`
+            <h2>${g ? 'Edit Master Referensi' : 'Tambah Master Referensi'}</h2>
+            <form id="f-mg" class="form-grid" style="margin-top:12px">
+              <div><label>Kode Master</label><input id="mg-k" value="${esc(g?.kode || '')}" required placeholder="MISAL_KODE"></div>
+              <div><label>Nama Master</label><input id="mg-n" value="${esc(g?.nama || '')}" required placeholder="Nama Master"></div>
+              <div class="full"><label>Master Induk (Opsional — untuk relasi hierarkis)</label>
+                <select id="mg-ind"><option value="">Tidak ada induk</option>${d.masterGrup.filter(x => !g || x.id !== g.id).map(x => `<option value="${x.id}" ${g?.indukId === x.id ? 'selected' : ''}>${esc(x.nama)}</option>`).join('')}</select>
+              </div>
+              <div class="full" style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn secondary" data-close>Batal</button><button class="btn danger" type="submit">Simpan</button></div>
+            </form>`);
+          $('#f-mg', m.el).onsubmit = e => {
+            e.preventDefault();
+            const kode = $('#mg-k', m.el).value.trim().toUpperCase(), nama = $('#mg-n', m.el).value.trim(), indukId = Number($('#mg-ind', m.el).value) || null;
+            if (g) { g.kode = kode; g.nama = nama; g.indukId = indukId; }
+            else d.masterGrup.push({ id: nextId(d.masterGrup), kode, nama, indukId, statusAktif: true });
+            addAudit(user.id, 'SAVE_MASTER', 'master_grup', `Simpan master ${kode} (${nama})`); DB.save(); m.close(); toast('Master tersimpan', 'green'); paintMR();
+          };
+        }
+
+        function openItemsModal(g) {
+          const parentItems = g.indukId ? d.masterItem.filter(i => i.grupId === g.indukId) : [];
+          const m = modal('', { lg: true });
+          function drawItems() {
+            const items = d.masterItem.filter(i => i.grupId === g.id);
+            m.el.querySelector('.modal').innerHTML = `
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+                <div><h2>Kelola Item · ${esc(g.nama)}</h2><div class="small muted">Kode Grup: ${esc(g.kode)}${g.indukId ? ' · Terhubung ke induk: ' + esc(by(d.masterGrup, g.indukId)?.nama) : ''}</div></div>
+                <button class="icon-btn" data-close>✕</button>
+              </div>
+              <form id="f-mi" class="form-grid" style="background:var(--bg);padding:12px;border-radius:10px;margin-bottom:14px">
+                <div><label>Kode Item</label><input id="mi-k" required placeholder="KODE"></div>
+                <div><label>Nama Item</label><input id="mi-n" required placeholder="Nama item"></div>
+                ${parentItems.length ? `<div class="full"><label>Item Induk (${esc(by(d.masterGrup, g.indukId)?.nama)})</label><select id="mi-ind">${parentItems.map(p => `<option value="${p.id}">${esc(p.nama)}</option>`).join('')}</select></div>` : ''}
+                ${g.kode === 'METODE_BAYAR' ? `<div class="full"><label>Metadata / Payload QRIS (Opsional)</label><input id="mi-meta" placeholder="NMID / Merchant QRIS"></div>` : ''}
+                <div class="full"><button class="btn danger sm" type="submit">+ Tambah Item</button></div>
+              </form>
+              <table><thead><tr><th>Kode</th><th>Nama Item</th>${parentItems.length ? '<th>Induk</th>' : ''}<th class="right">Hapus</th></tr></thead><tbody>
+                ${items.map(i => `<tr><td class="mono">${esc(i.kode)}</td><td><b>${esc(i.nama)}</b>${i.meta?.nmid ? `<div class="small muted">NMID: ${esc(i.meta.nmid)}</div>` : ''}</td>${parentItems.length ? `<td><span class="badge gray">${esc(by(d.masterItem, i.indukId)?.nama || '—')}</span></td>` : ''}<td class="right"><button class="icon-btn red" data-di="${i.id}">${IC.trash}</button></td></tr>`).join('')}
+              </tbody></table>`;
+            $$('[data-close]', m.el).forEach(b => b.onclick = () => { m.close(); paintMR(); });
+            $('#f-mi', m.el).onsubmit = e => {
+              e.preventDefault();
+              const indukId = parentItems.length ? Number($('#mi-ind', m.el).value) : null;
+              const meta = g.kode === 'METODE_BAYAR' && $('#mi-meta', m.el).value.trim() ? { nmid: $('#mi-meta', m.el).value.trim() } : {};
+              d.masterItem.push({ id: nextId(d.masterItem), grupId: g.id, indukId, kode: $('#mi-k', m.el).value.trim().toUpperCase(), nama: $('#mi-n', m.el).value.trim(), meta, statusAktif: true });
+              addAudit(user.id, 'ADD_MASTER_ITEM', 'master_item', `Tambah item pada ${g.nama}`); DB.save(); drawItems();
+            };
+            $$('[data-di]', m.el).forEach(b => b.onclick = () => { d.masterItem = d.masterItem.filter(x => x.id !== Number(b.dataset.di)); DB.save(); drawItems(); });
+          }
+          drawItems();
+        }
+      }
+      paintMR();
+      return;
+    }
+
+    // 3. ATURAN GARANSI (CRUD)
+    if (v === 'aturan-garansi') {
+      function paintAG() {
+        const d = T(), box = document.createElement('div'); main.innerHTML = ''; main.appendChild(box);
+        box._afterDraw = el => {
+          $('#add-ag', el).onclick = () => openAG(null);
+          $$('[data-eag]', el).forEach(b => b.onclick = () => openAG(by(d.kategori, Number(b.dataset.eag))));
+          $$('[data-dag]', el).forEach(b => b.onclick = () => { if (!confirm('Hapus aturan ini?')) return; d.kategori = d.kategori.filter(x => x.id !== Number(b.dataset.dag)); DB.save(); paintAG(); });
+        };
+        renderDataTable(box, {
+          searchPlaceholder: 'Cari aturan garansi...',
+          filterHtml: `<button class="btn danger sm" id="add-ag">+ Tambah Aturan</button>`,
+          rows: d.kategori.map(k => ({ ...k, _search: `${k.nama} ${k.cakupan}` })),
+          columns: [
+            { label: 'Kategori Servis', render: k => `<b>${esc(k.nama)}</b>` },
+            { label: 'Garansi', render: k => `<span class="badge green">${k.garansiHari} hari</span>` },
+            { label: 'SLA', render: k => `${k.slaJam} jam` },
+            { label: 'Biaya Jasa', render: k => rp(k.jasa) },
+            { label: 'Diagnosa', render: k => rp(k.diagnosa) },
+            { label: 'Cakupan', render: k => `<span class="small muted">${esc(k.cakupan)}</span>` },
+            { label: 'Aksi', right: true, render: k => `<div class="icon-actions"><button class="icon-btn" data-eag="${k.id}" title="Edit">${IC.edit}</button><button class="icon-btn red" data-dag="${k.id}" title="Hapus">${IC.trash}</button></div>` }
+          ]
+        });
+        function openAG(k) {
+          const m = modal(`<h2>${k ? 'Edit' : 'Tambah'} Aturan Garansi</h2><form id="f-ag" class="form-grid" style="margin-top:12px">
+            <div class="full"><label>Nama Kategori</label><input id="ag-n" value="${esc(k?.nama || '')}" required></div>
+            <div><label>Masa Garansi (Hari)</label><input id="ag-g" type="number" value="${k?.garansiHari ?? 30}" required></div>
+            <div><label>Durasi SLA (Jam)</label><input id="ag-s" type="number" value="${k?.slaJam ?? 48}" required></div>
+            <div><label>Biaya Jasa (Rp)</label><input id="ag-j" type="number" value="${k?.jasa ?? 100000}" required></div>
+            <div><label>Biaya Diagnosa (Rp)</label><input id="ag-d" type="number" value="${k?.diagnosa ?? 25000}" required></div>
+            <div class="full"><label>Cakupan Garansi</label><input id="ag-c" value="${esc(k?.cakupan || '')}" required></div>
+            <div class="full" style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn secondary" data-close>Batal</button><button class="btn danger" type="submit">Simpan</button></div></form>`);
+          $('#f-ag', m.el).onsubmit = e => {
+            e.preventDefault();
+            const obj = { nama: $('#ag-n', m.el).value.trim(), garansiHari: Number($('#ag-g', m.el).value), slaJam: Number($('#ag-s', m.el).value), jasa: Number($('#ag-j', m.el).value), diagnosa: Number($('#ag-d', m.el).value), cakupan: $('#ag-c', m.el).value.trim(), statusAktif: true };
+            if (k) Object.assign(k, obj); else d.kategori.push({ id: nextId(d.kategori), ...obj });
+            addAudit(user.id, 'SAVE_ATURAN', 'kategori_servis', `Simpan aturan ${obj.nama}`); DB.save(); m.close(); paintAG();
+          };
+        }
+      }
+      paintAG();
+      return;
+    }
+
+    // 4. KATALOG SPAREPART (CRUD)
+    if (v === 'sparepart') {
+      function paintSP() {
+        const d = T(), box = document.createElement('div'); main.innerHTML = ''; main.appendChild(box);
+        box._afterDraw = el => {
+          $('#add-sp', el).onclick = () => openSP(null);
+          $$('[data-esp]', el).forEach(b => b.onclick = () => openSP(by(d.sparepart, Number(b.dataset.esp))));
+          $$('[data-dsp]', el).forEach(b => b.onclick = () => { if (!confirm('Hapus sparepart ini?')) return; d.sparepart = d.sparepart.filter(x => x.id !== Number(b.dataset.dsp)); DB.save(); paintSP(); });
+        };
+        renderDataTable(box, {
+          searchPlaceholder: 'Cari kode / nama sparepart...',
+          filterHtml: `<button class="btn danger sm" id="add-sp">+ Tambah Sparepart</button>`,
+          rows: d.sparepart.map(s => ({ ...s, _search: `${s.kode} ${s.nama}` })),
+          rowClass: s => s.stok <= s.min ? 'row-critical' : '',
+          columns: [
+            { label: 'Kode', render: s => `<span class="mono"><b>${esc(s.kode)}</b></span>` },
+            { label: 'Nama Part', render: s => `<b>${esc(s.nama)}</b>` },
+            { label: 'Stok', render: s => `<b>${s.stok}</b> <span class="small muted">(min ${s.min})</span>` },
+            { label: 'Lead Time', render: s => `${s.lead} hari` },
+            { label: 'Harga Beli', render: s => rp(s.beli) },
+            { label: 'Harga Jual', render: s => rp(s.jual) },
+            { label: 'Aksi', right: true, render: s => `<div class="icon-actions"><button class="icon-btn" data-esp="${s.id}" title="Edit">${IC.edit}</button><button class="icon-btn red" data-dsp="${s.id}" title="Hapus">${IC.trash}</button></div>` }
+          ]
+        });
+        function openSP(s) {
+          const m = modal(`<h2>${s ? 'Edit' : 'Tambah'} Sparepart</h2><form id="f-sp" class="form-grid" style="margin-top:12px">
+            <div><label>Kode</label><input id="sp-k" value="${esc(s?.kode || '')}" required></div>
+            <div><label>Nama</label><input id="sp-n" value="${esc(s?.nama || '')}" required></div>
+            <div><label>Stok</label><input id="sp-st" type="number" value="${s?.stok ?? 5}" required></div>
+            <div><label>Stok Min</label><input id="sp-mn" type="number" value="${s?.min ?? 2}" required></div>
+            <div><label>Lead Time (Hari)</label><input id="sp-lt" type="number" value="${s?.lead ?? 5}" required></div>
+            <div><label>Harga Beli</label><input id="sp-hb" type="number" value="${s?.beli ?? 100000}" required></div>
+            <div class="full"><label>Harga Jual</label><input id="sp-hj" type="number" value="${s?.jual ?? 150000}" required></div>
+            <div class="full" style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn secondary" data-close>Batal</button><button class="btn danger" type="submit">Simpan</button></div></form>`);
+          $('#f-sp', m.el).onsubmit = e => {
+            e.preventDefault();
+            const obj = { kode: $('#sp-k', m.el).value.trim().toUpperCase(), nama: $('#sp-n', m.el).value.trim(), stok: Number($('#sp-st', m.el).value), min: Number($('#sp-mn', m.el).value), lead: Number($('#sp-lt', m.el).value), beli: Number($('#sp-hb', m.el).value), jual: Number($('#sp-hj', m.el).value) };
+            if (s) Object.assign(s, obj); else d.sparepart.push({ id: nextId(d.sparepart), ...obj });
+            addAudit(user.id, 'SAVE_SPAREPART', 'sparepart', `Simpan sparepart ${obj.kode}`); DB.save(); m.close(); paintSP();
+          };
+        }
+      }
+      paintSP();
+      return;
+    }
+
+    // 5. MANAJEMEN PENGGUNA (CRUD penuh)
+    if (v === 'pengguna') {
+      function paintU() {
+        const d = T(), box = document.createElement('div'); main.innerHTML = ''; main.appendChild(box);
+        box._afterDraw = el => {
+          $('#add-u', el).onclick = () => openU(null);
+          $$('[data-eu]', el).forEach(b => b.onclick = () => openU(by(d.users, Number(b.dataset.eu))));
+          $$('[data-du]', el).forEach(b => b.onclick = () => {
+            const u = by(d.users, Number(b.dataset.du));
+            if (u.id === user.id) { toast('Tidak bisa menghapus akun yang sedang login', 'red'); return; }
+            if (!confirm(`Hapus akun ${u.nama}?`)) return;
+            d.users = d.users.filter(x => x.id !== u.id); addAudit(user.id, 'DELETE_USER', 'users', `Menghapus user ${u.email}`); DB.save(); paintU();
+          });
+        };
+        renderDataTable(box, {
+          searchPlaceholder: 'Cari nama, email, atau role...',
+          filterHtml: `<button class="btn danger sm" id="add-u">+ Tambah Pengguna</button>`,
+          rows: d.users.map(u => ({ ...u, _search: `${u.nama} ${u.email} ${u.role}` })),
+          columns: [
+            { label: 'Nama', render: u => `<b>${esc(u.nama)}</b>` },
+            { label: 'Email', render: u => `<span class="mono">${esc(u.email)}</span>` },
+            { label: 'Role', render: u => `<span class="badge ${u.role === 'Manajer' ? 'red' : u.role === 'QC' ? 'amber' : u.role === 'Admin' ? 'dark' : 'green'}">${u.role}</span>` },
+            { label: 'Spesialisasi', render: u => `<span class="small muted">${esc(u.spesialisasi || '—')}</span>` },
+            { label: 'Status', render: u => `<span class="badge ${u.statusAktif !== false ? 'green' : 'gray'}">${u.statusAktif !== false ? 'Aktif' : 'Nonaktif'}</span>` },
+            { label: 'Aksi', right: true, render: u => `<div class="icon-actions"><button class="icon-btn" data-eu="${u.id}" title="Edit">${IC.edit}</button><button class="icon-btn red" data-du="${u.id}" title="Hapus">${IC.trash}</button></div>` }
+          ]
+        });
+        function openU(u) {
+          const m = modal(`<h2>${u ? 'Edit' : 'Tambah'} Pengguna</h2><form id="f-u" class="form-grid" style="margin-top:12px">
+            <div><label>Nama</label><input id="u-n" value="${esc(u?.nama || '')}" required></div>
+            <div><label>Email</label><input id="u-e" type="email" value="${esc(u?.email || '')}" required></div>
+            <div><label>Role</label><select id="u-r">${['CS','Admin','Teknisi','QC','Manajer'].map(r => `<option ${u?.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
+            <div><label>Password</label><input id="u-p" value="${esc(u?.password || 'serasi123')}" required></div>
+            <div><label>Spesialisasi</label><input id="u-s" value="${esc(u?.spesialisasi || '')}"></div>
+            <div><label>Status</label><select id="u-a"><option value="1" ${u?.statusAktif !== false ? 'selected' : ''}>Aktif</option><option value="0" ${u?.statusAktif === false ? 'selected' : ''}>Nonaktif</option></select></div>
+            <div class="full" style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn secondary" data-close>Batal</button><button class="btn danger" type="submit">Simpan</button></div></form>`);
+          $('#f-u', m.el).onsubmit = e => {
+            e.preventDefault();
+            const obj = { nama: $('#u-n', m.el).value.trim(), email: $('#u-e', m.el).value.trim().toLowerCase(), role: $('#u-r', m.el).value, password: $('#u-p', m.el).value, spesialisasi: $('#u-s', m.el).value.trim(), statusAktif: $('#u-a', m.el).value === '1', foto: u?.foto || '' };
+            if (u) Object.assign(u, obj); else d.users.push({ id: nextId(d.users), ...obj });
+            addAudit(user.id, 'SAVE_USER', 'users', `Simpan akun ${obj.email} (${obj.role})`); DB.save(); m.close(); paintU();
+          };
+        }
+      }
+      paintU();
+      return;
+    }
+
+    // 6. MONITORING TIKET
+    if (v === 'monitoring') {
+      const d = T(), box = document.createElement('div'); main.appendChild(box);
+      renderDataTable(box, {
+        searchPlaceholder: 'Cari tiket lintas peran...',
+        rows: [...d.tiket].sort((a, b) => b.masuk.localeCompare(a.masuk)).map(t => { const tv = tiketView(t); return { ...tv, _search: `${tv.kode} ${tv.pelanggan.nama} ${tv.perangkat.model} ${tv.status}` }; }),
+        columns: [
+          { label: 'Kode', render: t => `<span class="mono"><b>${t.kode}</b></span>` },
+          { label: 'Customer', render: t => esc(t.pelanggan.nama) },
+          { label: 'Unit', render: t => `${esc(t.perangkat.merek)} ${esc(t.perangkat.model)}` },
+          { label: 'Teknisi', render: t => t.teknisi ? esc(t.teknisi.nama) : '—' },
+          { label: 'Status', render: t => statusBadge(t.status) },
+          { label: 'SLA', render: t => { const s = slaInfo(t); return `<div class="sla ${s.cls}"><i style="width:${s.pct}%"></i></div>`; } }
+        ]
+      });
+      return;
+    }
+
+    // 7. AUDIT SISTEM
+    const d = T(), box = document.createElement('div'); main.appendChild(box);
+    renderDataTable(box, {
+      searchPlaceholder: 'Cari aksi, entitas, atau detail audit...',
+      rows: [...d.auditLog].reverse().map(a => { const u = by(d.users, a.userId); return { ...a, uNama: u?.nama || 'Sistem', uRole: u?.role || 'SYS', _search: `${a.aksi} ${a.entitas} ${a.detail} ${u?.nama || ''}` }; }),
+      columns: [
+        { label: 'Waktu', render: a => `<span class="small">${fmtDT(a.waktu)}</span>` },
+        { label: 'Pengguna', render: a => `<b>${esc(a.uNama)}</b>` },
+        { label: 'Peran', render: a => `<span class="badge dark">${a.uRole}</span>` },
+        { label: 'Aksi', render: a => `<span class="badge ${a.aksi.includes('GAGAL') || a.aksi.includes('DELETE') ? 'red' : 'green'}">${esc(a.aksi)}</span>` },
+        { label: 'Entitas', render: a => `<span class="mono small">${esc(a.entitas)}</span>` },
+        { label: 'Detail', render: a => `<span class="small">${esc(a.detail)}</span>` }
+      ]
+    });
+  }
+});
+</script>
+</body></html>

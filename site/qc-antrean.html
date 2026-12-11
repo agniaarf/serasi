@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SERASI | Quality Control</title><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<script src="js/data.js"></script><script src="js/app.js"></script>
+<script>
+const view = new URLSearchParams(location.search).get('v') || 'antrean';
+mountShell({
+  role: 'QC',
+  active: view === 'riwayat' ? 'qc-riwayat' : 'qc-antrean',
+  title: view === 'riwayat' ? 'Riwayat & Gagal QC' : 'Antrean Quality Control',
+  subtitle: 'Internal Control Independen — checklist per perangkat sebelum serah terima',
+  render(main, user) {
+    let selectedId = null;
+
+    function paint() {
+      const d = T();
+      if (view === 'riwayat') {
+        const list = [...(d.qcInspeksi || [])].reverse();
+        const lol = list.filter(x => x.hasil === 'Lolos').length;
+        const gag = list.filter(x => x.hasil === 'Gagal').length;
+        main.innerHTML = `
+          <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr)">
+            <div class="kpi-card"><span class="kpi-label">Total Inspeksi QC</span><span class="kpi-value">${list.length}</span><span class="kpi-sub">Semua perangkat</span></div>
+            <div class="kpi-card accent-green"><span class="kpi-label">Lolos QC</span><span class="kpi-value" style="color:var(--green)">${lol}</span><span class="kpi-sub">Lanjut ke Kasir & Serah Terima</span></div>
+            <div class="kpi-card accent-red"><span class="kpi-label">Gagal QC (Internal Rework)</span><span class="kpi-value" style="color:var(--red)">${gag}</span><span class="kpi-sub">Dikembalikan ke Teknisi</span></div>
+          </div>
+          <div class="card" style="padding:0;overflow:auto">
+            <table>
+              <thead><tr><th>Waktu</th><th>Kode Tiket</th><th>Unit</th><th>Hasil</th><th>Checklist</th><th>Catatan QC</th></tr></thead>
+              <tbody>
+                ${list.map(q => {
+                  const t = tiketView(by(d.tiket, q.tiketId));
+                  return `<tr class="${q.hasil === 'Gagal' ? 'row-critical' : ''}">
+                    <td class="small">${fmtDT(q.waktu)}</td>
+                    <td class="mono"><b>${t ? t.kode : '-'}</b></td>
+                    <td>${t ? esc(t.perangkat.merek + ' ' + t.perangkat.model) : '-'}</td>
+                    <td><span class="badge ${q.hasil === 'Lolos' ? 'green' : 'red'}">${q.hasil}</span></td>
+                    <td class="small">${(q.checklist || []).length} item dicek</td>
+                    <td class="small">${esc(q.catatan || '—')}</td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>`;
+        return;
+      }
+
+      const antrean = d.tiket.filter(t => t.status === 'QC').map(tiketView);
+      if (!selectedId && antrean.length) selectedId = antrean[0].id;
+      const sel = antrean.find(t => t.id === selectedId) || null;
+      const checks = sel ? (QC_CHECKLIST[sel.perangkat.kategori] || QC_CHECKLIST.HP) : [];
+
+      main.innerHTML = `
+        <div class="grid-2">
+          <div class="card">
+            <h2 style="margin-bottom:12px">Unit Menunggu Inspeksi QC (${antrean.length})</h2>
+            ${antrean.length ? antrean.map(t => {
+              const s = slaInfo(t);
+              return `<div class="ticket-card ${t.id === selectedId ? 'is-overdue' : ''}" data-pick="${t.id}" style="margin-bottom:10px;${t.id === selectedId ? 'border-color:var(--red);background:#fff9f9' : ''}">
+                <div style="display:flex;justify-content:space-between;align-items:center"><span class="mono"><b>${t.kode}</b></span>${statusBadge(t.status)}</div>
+                <div><b>${esc(t.perangkat.merek)} ${esc(t.perangkat.model)}</b> <span class="badge gray">${t.perangkat.kategori}</span></div>
+                <div class="small muted">Teknisi: ${t.teknisi ? esc(t.teknisi.nama) : '-'} · ${esc(t.kategori.nama)}</div>
+                <div class="small muted">Diagnosa: ${esc(t.hasilDiagnosa || t.keluhan)}</div>
+                <div style="display:flex;align-items:center;gap:8px"><div class="sla ${s.cls}"><i style="width:${s.pct}%"></i></div><span class="small muted">${s.label}</span></div>
+              </div>`;
+            }).join('') : '<div class="alert green">Semua antrean QC sudah selesai diperiksa!</div>'}
+          </div>
+
+          <div class="card">
+            <h2 style="margin-bottom:6px">Checklist Inspeksi QC</h2>
+            ${sel ? `
+              <div class="muted small" style="margin-bottom:14px"><b>${sel.kode}</b> · ${esc(sel.perangkat.merek)} ${esc(sel.perangkat.model)} (${sel.perangkat.kategori})</div>
+              <div id="qc-list">
+                ${checks.map((c, idx) => `<label class="qc-check-item"><input type="checkbox" value="${esc(c)}" id="chk-${idx}"><span>${esc(c)}</span></label>`).join('')}
+              </div>
+              <div style="margin-top:12px">
+                <label for="qc-note">Catatan Inspeksi QC</label>
+                <textarea id="qc-note" placeholder="Wajib diisi jika Gagal QC (jelaskan bagian yang perlu diperbaiki ulang teknisi)"></textarea>
+              </div>
+              <div style="display:flex;gap:10px;margin-top:14px">
+                <button class="btn" style="flex:1" id="btn-lolos">✓ Lolos QC (Siap Diambil)</button>
+                <button class="btn danger" style="flex:1" id="btn-gagal">✕ Gagal QC (Return Teknisi)</button>
+              </div>
+            ` : '<p class="muted">Pilih unit di sebelah kiri untuk mulai inspeksi QC.</p>'}
+          </div>
+        </div>`;
+
+      $$('[data-pick]', main).forEach(el => el.onclick = () => { selectedId = Number(el.dataset.pick); paint(); });
+      if (sel) {
+        $('#btn-lolos').onclick = () => {
+          const checked = $$('#qc-list input:checked').map(i => i.value);
+          if (checked.length < checks.length) { toast('Centang semua item checklist sebelum meloloskan QC!', 'red'); return; }
+          simpanInspeksiQC(sel.id, user.id, 'Lolos', checked, $('#qc-note').value);
+          toast(`${sel.kode} Lolos QC! Status → Selesai & WA Siap Diambil terkirim.`, 'green');
+          selectedId = null; paint();
+        };
+        $('#btn-gagal').onclick = () => {
+          const note = $('#qc-note').value.trim();
+          if (!note) { toast('Isi catatan kerusakan agar teknisi tahu bagian yang harus di-rework.', 'red'); return; }
+          const checked = $$('#qc-list input:checked').map(i => i.value);
+          simpanInspeksiQC(sel.id, user.id, 'Gagal', checked, note);
+          toast(`${sel.kode} Gagal QC — dikembalikan ke Teknisi (Internal Rework).`, 'red');
+          selectedId = null; paint();
+        };
+      }
+    }
+    paint();
+  }
+});
+</script>
+</body></html>

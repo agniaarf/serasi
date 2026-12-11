@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SERASI | Detail &amp; Diagnosa Teknisi</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+<script>
+mountShell({
+  role: 'Teknisi',
+  active: 'antrean',
+  title: 'Detail & Diagnosa Servis',
+  subtitle: 'Diagnosa kerusakan, tentukan sparepart, cek cakupan klaim, dan update progres',
+  render(main, user) {
+    const id = Number(new URLSearchParams(location.search).get('id'));
+    const d = T();
+    const initialTicket = by(d.tiket, id);
+
+    if (!id || !initialTicket) {
+      main.innerHTML = `
+        <div class="card">
+          <div class="alert red">Tiket tidak ditemukan atau parameter ID tidak valid.</div>
+          <a class="btn secondary" href="teknisi-antrean.html">Kembali ke Antrean Teknisi</a>
+        </div>
+      `;
+      return;
+    }
+
+    let selectedParts = (initialTicket.sparepart || []).map(p => ({ id: Number(p.id), qty: Number(p.qty) }));
+    let draftDiagnosa = initialTicket.hasilDiagnosa || '';
+    const initKlaim = d.klaim.find(k => k.tiketKlaimId === initialTicket.id);
+    let draftCakupan = (initKlaim && initKlaim.hasilCakupan && initKlaim.hasilCakupan !== 'Menunggu Diagnosa')
+      ? initKlaim.hasilCakupan
+      : (initialTicket.hasilCakupan && initialTicket.hasilCakupan !== 'Menunggu Diagnosa' ? initialTicket.hasilCakupan : 'Masuk Cakupan');
+    let draftAlasanVoidId = initKlaim && initKlaim.alasanVoidId ? String(initKlaim.alasanVoidId) : '';
+    let draftCatatanTeknisi = initKlaim ? (initKlaim.catatanTeknisi || '') : '';
+    let draftEstimasiManual = (initialTicket.status === 'Menunggu Persetujuan' && initialTicket.estimasi != null)
+      ? Number(initialTicket.estimasi)
+      : null;
+
+    function calcSpareTotal() {
+      const curDb = T();
+      return selectedParts.reduce((sum, item) => {
+        const sp = by(curDb.sparepart, item.id);
+        return sum + (sp ? sp.jual * item.qty : 0);
+      }, 0);
+    }
+
+    function paint() {
+      const curDb = T();
+      const raw = by(curDb.tiket, id);
+      const t = tiketView(raw);
+      const s = slaInfo(t);
+      const klaim = curDb.klaim.find(k => k.tiketKlaimId === t.id) || null;
+      const isClaimFlow = t.jenis === 'Klaim Garansi' || !!klaim;
+      const isLocked = ['Pengerjaan', 'Menunggu Part', 'QC', 'Selesai', 'Diserahkan', 'Dibatalkan'].includes(t.status);
+      const showStepper = ['Pengerjaan', 'Menunggu Part', 'QC', 'Selesai'].includes(t.status);
+
+      const riwayatUnit = curDb.tiket
+        .filter(x => x.perangkatId === t.perangkatId)
+        .sort((a, b) => b.masuk.localeCompare(a.masuk));
+
+      const spareTotal = calcSpareTotal();
+      const autoEstimasi = t.kategori.jasa + spareTotal;
+      const effectiveCakupan = isLocked && klaim && klaim.hasilCakupan !== 'Menunggu Diagnosa'
+        ? klaim.hasilCakupan
+        : draftCakupan;
+
+      const isMasukCakupan = isClaimFlow && effectiveCakupan === 'Masuk Cakupan';
+      const displayedEstimasi = isLocked
+        ? (t.estimasi != null ? t.estimasi : 0)
+        : (isMasukCakupan ? 0 : (draftEstimasiManual !== null ? draftEstimasiManual : autoEstimasi));
+
+      const alasanList = curDb.alasanVoid.filter(a => a.statusAktif !== false);
+      const garansiAsal = t.garansiAsalId ? by(curDb.garansi, t.garansiAsalId) : null;
+
+      const step1Class = (t.status === 'Pengerjaan' || t.status === 'Menunggu Part') ? 'active' : 'done';
+      const step2Class = t.status === 'QC' ? 'active' : (t.status === 'Selesai' ? 'done' : 'pending');
+      const step3Class = t.status === 'Selesai' ? 'done' : 'pending';
+
+      main.innerHTML = `
+        <div style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <a class="btn secondary sm" href="teknisi-antrean.html">← Kembali ke Antrean</a>
+          <div style="display:flex;gap:8px;align-items:center">
+            <span class="mono"><b>${esc(t.kode)}</b></span>
+            ${statusBadge(t.status)}
+            <span class="badge ${t.jenis === 'Klaim Garansi' ? 'green' : 'gray'}">${esc(t.jenis)}</span>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:start;gap:12px;flex-wrap:wrap">
+                <div>
+                  <h2>${esc(t.perangkat.merek)} ${esc(t.perangkat.model)}</h2>
+                  <div class="muted small">${esc(t.perangkat.kategori)} · SN/IMEI: <span class="mono">${esc(t.perangkat.imei || '-')}</span></div>
+                </div>
+                <div style="text-align:right">
+                  <div class="sla ${s.cls}"><i style="width:${s.pct}%"></i></div>
+                  <div class="small ${s.cls === 'red' ? '' : 'muted'}" style="${s.cls === 'red' ? 'color:var(--red);font-weight:700' : ''};margin-top:4px">
+                    SLA: ${esc(s.label)} (${fmtDT(t.sla)})
+                  </div>
+                </div>
+              </div>
+
+              ${klaim && klaim.isAlert ? `
+                <div class="alert red" style="margin-top:12px">
+                  <b>Claim Alert (Klaim ke-${klaim.urutan}):</b> ${esc(klaim.alasanAlert)}
+                </div>
+              ` : ''}
+
+              ${garansiAsal ? `
+                <div class="alert green" style="margin-top:12px">
+                  <b>Garansi Asal:</b> Berlaku s/d ${fmtD(garansiAsal.berakhir)} (sisa ${sisaHari(garansiAsal)} hari) · Cakupan: ${esc(garansiAsal.cakupan)}
+                </div>
+              ` : ''}
+
+              <dl class="kv" style="margin-top:14px">
+                <dt>Customer</dt><dd>${esc(t.pelanggan.nama)} · ${esc(t.pelanggan.hp)}</dd>
+                <dt>Kategori Servis</dt><dd>${esc(t.kategori.nama)} (Jasa standar ${rp(t.kategori.jasa)})</dd>
+                <dt>Keluhan</dt><dd>${esc(t.keluhan)}</dd>
+                <dt>Tanggal Masuk</dt><dd>${fmtDT(t.masuk)}</dd>
+                <dt>Teknisi</dt><dd>${t.teknisi ? esc(t.teknisi.nama) : 'Belum ditugaskan'}</dd>
+              </dl>
+            </div>
+
+            ${showStepper ? `
+              <div class="card" id="stepper-panel">
+                <h2>Progres Pengerjaan</h2>
+                <div class="stepper">
+                  <div class="step ${step1Class}">
+                    <div class="step-dot">${step1Class === 'done' ? '✓' : '1'}</div>
+                    <div>
+                      <b>Pengerjaan</b>
+                      <div class="small muted">${t.status === 'Menunggu Part' ? 'Menunggu Part' : 'Perbaikan unit'}</div>
+                    </div>
+                  </div>
+                  <div class="step ${step2Class}">
+                    <div class="step-dot">${step2Class === 'done' ? '✓' : '2'}</div>
+                    <div>
+                      <b>QC</b>
+                      <div class="small muted">Uji fungsi &amp; kualitas</div>
+                    </div>
+                  </div>
+                  <div class="step ${step3Class}">
+                    <div class="step-dot">${step3Class === 'done' ? '✓' : '3'}</div>
+                    <div>
+                      <b>Selesai</b>
+                      <div class="small muted">Siap diambil customer</div>
+                    </div>
+                  </div>
+                </div>
+
+                ${t.status === 'Pengerjaan' ? `
+                  <div style="display:flex;gap:10px;flex-wrap:wrap">
+                    <button type="button" class="btn" id="btn-ke-qc">Lolos ke QC</button>
+                    <button type="button" class="btn secondary" id="btn-tunggu-part">Tandai Menunggu Part</button>
+                  </div>
+                ` : ''}
+
+                ${t.status === 'Menunggu Part' ? `
+                  <div class="alert amber">Status saat ini: <b>Menunggu Part</b>. Klik tombol di bawah jika sparepart sudah tersedia.</div>
+                  <button type="button" class="btn" id="btn-lanjut-pengerjaan">Lanjutkan Pengerjaan</button>
+                ` : ''}
+
+                ${t.status === 'QC' ? `
+                  <div style="display:flex;gap:10px;flex-wrap:wrap">
+                    <button type="button" class="btn" id="btn-ke-selesai">Lolos QC &amp; Selesai</button>
+                    <button type="button" class="btn secondary" id="btn-kembali-pengerjaan">Kembali ke Pengerjaan</button>
+                  </div>
+                ` : ''}
+
+                ${t.status === 'Selesai' ? `
+                  <div class="alert green">Unit selesai, notifikasi WhatsApp "Siap Diambil" telah dikirim.</div>
+                  <a class="btn secondary" href="teknisi-antrean.html">Kembali ke Antrean</a>
+                ` : ''}
+              </div>
+            ` : ''}
+
+            ${isClaimFlow ? `
+              <div class="card" id="claim-panel">
+                <h2 style="margin-bottom:10px">Evaluasi Cakupan Klaim Garansi</h2>
+                <div class="form-grid">
+                  <div class="full">
+                    <label>Hasil Cakupan Garansi</label>
+                    <div style="display:flex;gap:10px;flex-wrap:wrap">
+                      <label style="display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid ${effectiveCakupan === 'Masuk Cakupan' ? 'var(--green)' : 'var(--line)'};border-radius:10px;background:${effectiveCakupan === 'Masuk Cakupan' ? 'var(--green-soft)' : '#fff'};cursor:${isLocked ? 'not-allowed' : 'pointer'};margin:0">
+                        <input type="radio" name="hasil-cakupan" value="Masuk Cakupan" style="width:auto" ${effectiveCakupan === 'Masuk Cakupan' ? 'checked' : ''} ${isLocked ? 'disabled' : ''}>
+                        <span>Masuk Cakupan (Rp 0)</span>
+                      </label>
+                      <label style="display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid ${effectiveCakupan === 'Di Luar Cakupan' ? 'var(--red)' : 'var(--line)'};border-radius:10px;background:${effectiveCakupan === 'Di Luar Cakupan' ? 'var(--red-soft)' : '#fff'};cursor:${isLocked ? 'not-allowed' : 'pointer'};margin:0">
+                        <input type="radio" name="hasil-cakupan" value="Di Luar Cakupan" style="width:auto" ${effectiveCakupan === 'Di Luar Cakupan' ? 'checked' : ''} ${isLocked ? 'disabled' : ''}>
+                        <span>Di Luar Cakupan (Void → Servis Berbayar)</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div class="full">
+                    <label for="alasan-void">Alasan Void Garansi</label>
+                    <select id="alasan-void" ${isLocked || isMasukCakupan ? 'disabled' : ''}>
+                      <option value="">-- Pilih alasan void --</option>
+                      ${alasanList.map(a => `<option value="${a.id}" ${String(a.id) === String(isLocked && klaim && klaim.alasanVoidId ? klaim.alasanVoidId : draftAlasanVoidId) ? 'selected' : ''}>${esc(a.nama)}</option>`).join('')}
+                    </select>
+                  </div>
+
+                  <div class="full">
+                    <label for="catatan-teknisi">Catatan Teknisi (Cakupan)</label>
+                    <textarea id="catatan-teknisi" placeholder="Catatan hasil pemeriksaan fisik/segel..." ${isLocked ? 'disabled' : ''}>${esc(isLocked && klaim ? (klaim.catatanTeknisi || '') : draftCatatanTeknisi)}</textarea>
+                  </div>
+                </div>
+              </div>
+            ` : ''}
+
+            <div class="card" id="diagnosa-panel">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px">
+                <h2>Diagnosa &amp; Kebutuhan Sparepart</h2>
+                ${isLocked ? '<span class="badge gray">Terkunci</span>' : ''}
+              </div>
+
+              ${isLocked ? `
+                <div class="alert green">Diagnosa dan estimasi sudah dikunci karena tiket telah melewati tahap persetujuan (${esc(t.status)}).</div>
+              ` : ''}
+
+              <div class="form-grid">
+                <div class="full">
+                  <label for="hasil-diagnosa">Hasil Diagnosa Teknisi</label>
+                  <textarea id="hasil-diagnosa" placeholder="Tuliskan temuan kerusakan dan tindakan yang dibutuhkan..." ${isLocked ? 'disabled' : ''}>${esc(isLocked ? (t.hasilDiagnosa || '') : draftDiagnosa)}</textarea>
+                </div>
+
+                <div class="full">
+                  <label>Tambah Sparepart</label>
+                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                    <select id="sp-select" style="flex:1;min-width:220px" ${isLocked ? 'disabled' : ''}>
+                      ${curDb.sparepart.map(sp => `<option value="${sp.id}">${esc(sp.kode)} — ${esc(sp.nama)} (Stok: ${sp.stok}, ${rp(sp.jual)})</option>`).join('')}
+                    </select>
+                    <input type="number" id="sp-qty" min="1" value="1" style="width:84px" ${isLocked ? 'disabled' : ''}>
+                    <button type="button" class="btn secondary" id="btn-add-sp" ${isLocked ? 'disabled' : ''}>+ Tambah</button>
+                  </div>
+                </div>
+
+                <div class="full">
+                  <label>Daftar Sparepart Dipilih</label>
+                  ${selectedParts.length ? `
+                    <div>
+                      ${selectedParts.map((item, idx) => {
+                        const sp = by(curDb.sparepart, item.id);
+                        if (!sp) return '';
+                        return `
+                          <div class="line-item">
+                            <span>
+                              <b>${esc(sp.nama)}</b> <span class="mono small muted">(${esc(sp.kode)})</span><br>
+                              <span class="small muted">${item.qty} × ${rp(sp.jual)}</span>
+                            </span>
+                            <span style="display:flex;align-items:center;gap:10px">
+                              <b>${rp(item.qty * sp.jual)}</b>
+                              ${isLocked ? '' : `<button type="button" class="btn ghost sm" data-rm-sp="${idx}" style="color:var(--red)">Hapus</button>`}
+                            </span>
+                          </div>
+                        `;
+                      }).join('')}
+                    </div>
+                  ` : `<div class="muted small">Belum ada sparepart dipilih (hanya biaya jasa standar ${rp(t.kategori.jasa)}).</div>`}
+                </div>
+
+                <div>
+                  <label for="estimasi-biaya">Estimasi Biaya Total (Rp)</label>
+                  <input type="number" id="estimasi-biaya" min="0" step="1000" value="${displayedEstimasi}" ${isLocked || isMasukCakupan ? 'disabled' : ''}>
+                  <div class="muted small" style="margin-top:4px">
+                    ${isMasukCakupan
+                      ? 'Masuk Cakupan garansi: biaya customer Rp 0.'
+                      : `Auto: Jasa (${rp(t.kategori.jasa)}) + Sparepart (${rp(spareTotal)}) = ${rp(autoEstimasi)}`}
+                  </div>
+                </div>
+
+                <div style="display:flex;align-items:flex-end">
+                  <button type="button" class="btn block" id="btn-kirim-estimasi" ${isLocked ? 'disabled' : ''}>
+                    ${isMasukCakupan ? 'Simpan Diagnosa Klaim' : 'Kirim Estimasi'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="card">
+              <h2 style="margin-bottom:10px">Riwayat Unit</h2>
+              <div class="muted small" style="margin-bottom:10px">${esc(t.perangkat.merek)} ${esc(t.perangkat.model)}</div>
+              ${riwayatUnit.length ? riwayatUnit.map(x => {
+                const kat = by(curDb.kategori, x.kategoriId);
+                return `
+                  <div class="line-item">
+                    <span>
+                      <span class="mono"><b>${esc(x.kode)}</b></span>
+                      ${x.id === t.id ? '<span class="badge dark" style="margin-left:4px">Saat ini</span>' : ''}
+                      <br>
+                      <span class="small muted">${fmtD(x.masuk)} · ${esc(kat ? kat.nama : '')}</span>
+                    </span>
+                    ${statusBadge(x.status)}
+                  </div>
+                `;
+              }).join('') : '<p class="muted small">Belum ada riwayat unit.</p>'}
+            </div>
+
+            <div class="card">
+              <h2 style="margin-bottom:10px">Log Aktivitas Tiket</h2>
+              <ul class="timeline">
+                ${curDb.log
+                  .filter(l => l.tiketId === t.id)
+                  .sort((a, b) => a.waktu.localeCompare(b.waktu))
+                  .map(l => `
+                    <li>
+                      <b>${esc(l.status)}</b>
+                      <div class="small muted">${fmtDT(l.waktu)} · ${esc(l.ket)}</div>
+                    </li>
+                  `).join('')}
+              </ul>
+            </div>
+          </div>
+        </div>
+      `;
+
+      if (!isLocked) {
+        $('#hasil-diagnosa').oninput = e => { draftDiagnosa = e.target.value; };
+        $('#estimasi-biaya').oninput = e => {
+          draftEstimasiManual = e.target.value === '' ? null : Number(e.target.value);
+        };
+
+        if (isClaimFlow) {
+          $$('input[name="hasil-cakupan"]', main).forEach(r => {
+            r.onchange = () => {
+              draftCakupan = r.value;
+              if (draftCakupan === 'Masuk Cakupan') {
+                draftAlasanVoidId = '';
+                draftEstimasiManual = null;
+              } else {
+                draftEstimasiManual = null;
+              }
+              paint();
+            };
+          });
+          const voidSel = $('#alasan-void');
+          if (voidSel) {
+            voidSel.onchange = e => { draftAlasanVoidId = e.target.value; };
+          }
+          const catTek = $('#catatan-teknisi');
+          if (catTek) {
+            catTek.oninput = e => { draftCatatanTeknisi = e.target.value; };
+          }
+        }
+
+        $('#btn-add-sp').onclick = () => {
+          const spId = Number($('#sp-select').value);
+          const qty = Math.max(1, parseInt($('#sp-qty').value || '1', 10));
+          const existing = selectedParts.find(p => p.id === spId);
+          if (existing) existing.qty += qty;
+          else selectedParts.push({ id: spId, qty });
+          draftEstimasiManual = null;
+          paint();
+        };
+
+        $$('[data-rm-sp]', main).forEach(btn => {
+          btn.onclick = () => {
+            const idx = Number(btn.dataset.rmSp);
+            selectedParts.splice(idx, 1);
+            draftEstimasiManual = null;
+            paint();
+          };
+        });
+
+        $('#btn-kirim-estimasi').onclick = () => {
+          const hasilDiagnosa = $('#hasil-diagnosa').value.trim();
+          if (!hasilDiagnosa) {
+            toast('Isi hasil diagnosa terlebih dahulu', 'red');
+            $('#hasil-diagnosa').focus();
+            return;
+          }
+          if (isClaimFlow && draftCakupan === 'Di Luar Cakupan' && !draftAlasanVoidId) {
+            toast('Pilih alasan void untuk klaim di luar cakupan', 'red');
+            $('#alasan-void').focus();
+            return;
+          }
+
+          const estVal = isMasukCakupan ? 0 : Number($('#estimasi-biaya').value);
+          simpanDiagnosaTeknisi({
+            tiketId: t.id,
+            userId: user.id,
+            hasilDiagnosa,
+            spareparts: selectedParts,
+            estimasiManual: estVal,
+            hasilCakupan: isClaimFlow ? draftCakupan : null,
+            alasanVoidId: isClaimFlow && draftCakupan === 'Di Luar Cakupan' ? Number(draftAlasanVoidId) : null,
+            catatanTeknisi: isClaimFlow ? draftCatatanTeknisi : ''
+          });
+
+          draftEstimasiManual = null;
+          toast(
+            isMasukCakupan ? 'Klaim masuk cakupan, siap dikerjakan' : 'Estimasi dikirim via WhatsApp',
+            'green'
+          );
+          paint();
+        };
+      }
+
+      const btnQc = $('#btn-ke-qc');
+      if (btnQc) {
+        btnQc.onclick = () => {
+          updateStatusTeknisi(t.id, 'QC', user.id, 'Pengerjaan selesai, masuk tahap QC');
+          toast('Status diperbarui ke QC', 'green');
+          paint();
+        };
+      }
+
+      const btnPart = $('#btn-tunggu-part');
+      if (btnPart) {
+        btnPart.onclick = () => {
+          updateStatusTeknisi(t.id, 'Menunggu Part', user.id, 'Menunggu ketersediaan sparepart');
+          toast('Status ditandai Menunggu Part');
+          paint();
+        };
+      }
+
+      const btnLanjut = $('#btn-lanjut-pengerjaan');
+      if (btnLanjut) {
+        btnLanjut.onclick = () => {
+          updateStatusTeknisi(t.id, 'Pengerjaan', user.id, 'Sparepart tersedia, pengerjaan dilanjutkan');
+          toast('Status kembali ke Pengerjaan', 'green');
+          paint();
+        };
+      }
+
+      const btnSelesai = $('#btn-ke-selesai');
+      if (btnSelesai) {
+        btnSelesai.onclick = () => {
+          updateStatusTeknisi(t.id, 'Selesai', user.id, 'QC lolos, unit siap diambil');
+          toast('Unit selesai, notifikasi WhatsApp "Siap Diambil" telah dikirim', 'green');
+          paint();
+        };
+      }
+
+      const btnRework = $('#btn-kembali-pengerjaan');
+      if (btnRework) {
+        btnRework.onclick = () => {
+          updateStatusTeknisi(t.id, 'Pengerjaan', user.id, 'Dikembalikan ke pengerjaan dari QC');
+          toast('Dikembalikan ke tahap Pengerjaan');
+          paint();
+        };
+      }
+    }
+
+    paint();
+  }
+});
+</script>
+</body>
+</html>

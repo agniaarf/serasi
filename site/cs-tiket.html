@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SERASI | Daftar Tiket</title><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<script src="js/data.js"></script><script src="js/app.js"></script>
+<script>
+const initTab = new URLSearchParams(location.search).get('tab') === 'notif' ? 'notif' : 'tiket';
+mountShell({ role: 'CS', active: initTab === 'notif' ? 'notif' : 'tiket', title: initTab === 'notif' ? 'Notifikasi WhatsApp' : 'Daftar Tiket', subtitle: 'Semua tiket servis dan riwayat notifikasi WhatsApp', render(main, user) {
+  let tab = initTab, selNotif = null;
+  const d = T();
+
+  function paint() {
+    main.innerHTML = `<div class="tabs"><button data-t="tiket" class="${tab === 'tiket' ? 'on' : ''}">Tiket</button><button data-t="notif" class="${tab === 'notif' ? 'on' : ''}">Notifikasi WhatsApp</button></div><div id="pane"></div>`;
+    $$('.tabs button', main).forEach(b => b.onclick = () => { tab = b.dataset.t; paint(); });
+    tab === 'tiket' ? paintTiket($('#pane')) : paintNotif($('#pane'));
+  }
+
+  function paintTiket(pane) {
+    const rows = [...d.tiket].sort((a, b) => b.masuk.localeCompare(a.masuk)).map(tiketView);
+    pane.innerHTML = `<div class="card" style="padding:0;overflow:auto"><table>
+      <thead><tr><th>Kode</th><th>Customer</th><th>Unit</th><th>Jenis</th><th>Status</th><th>SLA</th><th></th></tr></thead>
+      <tbody>${rows.map(t => { const s = slaInfo(t); const kasir = (t.status === 'Selesai' || (t.status === 'Dibatalkan' && !t.serah)) && !getInvoice(t.id) ? true : false;
+        return `<tr class="click" data-id="${t.id}"><td class="mono"><b>${t.kode}</b></td><td>${esc(t.pelanggan.nama)}</td><td>${esc(t.perangkat.model)}</td>
+        <td><span class="badge ${t.jenis === 'Klaim Garansi' ? 'green' : 'gray'}">${t.jenis}</span></td><td>${statusBadge(t.status)}</td>
+        <td><div class="sla ${s.cls}" title="${s.label}"><i style="width:${s.pct}%"></i></div><div class="small muted">${s.label}</div></td>
+        <td class="right">${kasir ? `<button class="btn sm" data-kasir="${t.id}">Kasir</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`;
+    $$('tr.click', pane).forEach(tr => tr.onclick = e => { if (e.target.closest('[data-kasir]')) return; detail(Number(tr.dataset.id)); });
+    $$('[data-kasir]', pane).forEach(b => b.onclick = () => location.href = 'cs-kasir.html?id=' + b.dataset.kasir);
+  }
+
+  function detail(id) {
+    const t = tiketView(by(d.tiket, id));
+    const logs = d.log.filter(l => l.tiketId === id).sort((a, b) => a.waktu.localeCompare(b.waktu));
+    const klaim = d.klaim.find(k => k.tiketKlaimId === id);
+    const dr = drawer(`
+      <div style="display:flex;justify-content:space-between;align-items:start"><div><div class="mono"><b>${t.kode}</b></div><h2>${esc(t.perangkat.merek)} ${esc(t.perangkat.model)}</h2></div><button class="btn ghost" data-close>Tutup</button></div>
+      <div style="margin:10px 0">${statusBadge(t.status)} <span class="badge ${t.jenis === 'Klaim Garansi' ? 'green' : 'gray'}">${t.jenis}</span></div>
+      <dl class="kv"><dt>Customer</dt><dd>${esc(t.pelanggan.nama)} · ${esc(t.pelanggan.hp)}</dd><dt>Kategori</dt><dd>${esc(t.kategori.nama)}</dd><dt>Teknisi</dt><dd>${t.teknisi ? esc(t.teknisi.nama) : 'Belum ditugaskan'}</dd><dt>Keluhan</dt><dd>${esc(t.keluhan)}</dd><dt>Masuk</dt><dd>${fmtDT(t.masuk)}</dd><dt>Batas SLA</dt><dd>${fmtDT(t.sla)}</dd>${t.estimasi ? `<dt>Estimasi</dt><dd>${rp(t.estimasi)} (${t.persetujuan})</dd>` : ''}</dl>
+      ${klaim && klaim.isAlert ? `<div class="alert red" style="margin-top:12px"><b>Alert klaim:</b> ${esc(klaim.alasanAlert)}</div>` : ''}
+      <h3 style="margin:18px 0 10px">Riwayat status</h3>
+      <ul class="timeline">${logs.map(l => `<li><b>${l.status}</b><div class="small muted">${fmtDT(l.waktu)} · ${esc(l.ket)}</div></li>`).join('')}</ul>
+      <div style="display:flex;gap:8px;margin-top:10px"><button class="btn secondary" id="qr">Tampilkan QR</button></div>`);
+    $('#qr', dr.el).onclick = () => modal(`<div class="struk"><h2>QR Tracking</h2><div class="qr">${qrSvg('serasi.id/t/' + t.token, 170)}</div><div class="mono">${t.kode}</div><p class="muted small">Customer scan untuk melihat progres tanpa login.</p><a class="btn" href="tracking.html?t=${t.token}" target="_blank">Buka halaman tracking</a> <button class="btn secondary" data-close>Tutup</button></div>`);
+  }
+
+  function paintNotif(pane) {
+    const list = [...d.notifikasi].reverse();
+    if (!selNotif && list.length) selNotif = list[0].id;
+    const sel = by(d.notifikasi, selNotif);
+    const p = sel ? by(d.pelanggan, sel.pelangganId) : null;
+    pane.innerHTML = `<div class="grid-2">
+      <div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>Waktu</th><th>Penerima</th><th>Tipe</th><th>Status</th></tr></thead><tbody>
+      ${list.length ? list.map(n => `<tr class="click" data-n="${n.id}" style="${n.id === selNotif ? 'background:#f2f5ea' : ''}"><td class="small">${fmtDT(n.waktu)}</td><td>${esc(by(d.pelanggan, n.pelangganId).nama)}</td><td>${n.tipe}</td><td><span class="badge green">${n.status}</span></td></tr>`).join('') : '<tr><td colspan="4" class="muted">Belum ada notifikasi. Buat tiket baru untuk memicu pesan pertama.</td></tr>'}
+      </tbody></table></div>
+      <div><div class="wa"><div class="wa-head">${p ? esc(p.nama) : 'WhatsApp'}${p ? ` <span style="font-weight:400;font-size:12px">· ${esc(p.hp)}</span>` : ''}</div>
+      ${sel ? `<div class="wa-bubble">${esc(sel.isi)}<div class="wa-time">${fmtDT(sel.waktu)} ✓✓</div></div>` : '<div class="muted">Pilih notifikasi untuk melihat pesan.</div>'}</div>
+      <div class="card" style="margin-top:12px"><h3>5 template pesan</h3><ul class="small muted" style="padding-left:18px;margin:8px 0 0">${Object.keys(NOTIF_TEMPLATE).map(k => `<li>${k}</li>`).join('')}</ul></div></div></div>`;
+    $$('[data-n]', pane).forEach(tr => tr.onclick = () => { selNotif = Number(tr.dataset.n); paint(); });
+  }
+  paint();
+}});
+</script>
+</body></html>
