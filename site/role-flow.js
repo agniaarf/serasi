@@ -50,7 +50,6 @@ function roleFlowPage(){
     <section class="card flow-overview"><div class="flow-overview-heading"><div><span class="eyebrow">SATU ALUR · LIMA PERAN INTERNAL</span><h2>Dari konsultasi sampai klaim garansi</h2><p>${note}</p></div><span class="badge blue">${roleLabels[role]||role}</span></div><div class="flow-chain">${processHtml}</div><div class="flow-footer"><span>${ic('activity')} Perubahan status, aktivitas, stok, pembayaran, dan klaim tersimpan pada rekam jejak.</span><span>Pelanggan mengakses ringkasan terbatas lewat QR invoice.</span></div></section>
     <div class="flow-section-heading"><div><h2>Tugas yang dapat dilakukan</h2><p>Pilih tindakan untuk masuk ke antrean atau ruang kerja terkait.</p></div></div><section class="flow-actions-grid">${actionHtml}</section>`;
 }
-for(const r of ['SuperAdmin','Admin','Technician','QC','Owner'])if(NAV[r])NAV[r].push(['ALUR LAYANAN',[['Alur Layanan','activity']]]);
 const serasiOriginalRenderPage=renderPage;
 renderPage=function(){return page==='Alur Layanan'?roleFlowPage():serasiOriginalRenderPage()};function serasiInvoiceNumber(ticket){return `INV-${ticket.id.replace(/^SER-/,'')}`}
 function serasiFindClaimReference(reference){

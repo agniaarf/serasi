@@ -8,7 +8,7 @@ const serasiSuperAdminNav=[
  ['PUSAT SISTEM',[['Ringkasan Sistem','grid'],['Pengguna & Akses','users'],['Data Master','clipboard'],['Branding','settings'],['Audit Sistem','history']]],
  ...NAV.Admin, ...NAV.Technician, ...NAV.QC, ...NAV.Owner
 ];
-NAV.SuperAdmin=serasiSuperAdminNav;NAV.SuperAdmin.push(['ALUR LAYANAN',[['Alur Layanan','activity']]]);
+NAV.SuperAdmin=serasiSuperAdminNav;
 const serasiBaseDoLogin=doLogin;
 doLogin=function(){serasiBaseDoLogin();if(logged&&role==='SuperAdmin'){page='Ringkasan Sistem';save();render()}};
 function serasiAudit(action,detail=''){
