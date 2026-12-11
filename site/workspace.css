@@ -643,3 +643,99 @@ body { font-size: 15px; }
 @media print {
   .invoice-claim .btn { display: none; }
 }
+
+/* Login page inspired by the watercolor workshop reference. */
+.sign-in {
+  position: relative;
+  isolation: isolate;
+  min-height: 100svh;
+  display: grid;
+  grid-template-columns: 1fr;
+  justify-items: end;
+  align-items: center;
+  padding: clamp(20px, 5vw, 76px);
+  overflow: hidden;
+  background: #eaf5fb;
+}
+.sign-in-visual {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  min-height: 0;
+  margin: 0;
+  border-radius: 0;
+  background: #dceefa;
+}
+.sign-in-visual img { object-position: center; }
+.sign-in-visual::after {
+  background: linear-gradient(90deg, transparent 42%, rgba(255,255,255,.08) 59%, rgba(255,255,255,.18) 100%);
+}
+.sign-in-main {
+  display: grid;
+  grid-template-rows: auto auto;
+  width: min(100%, 430px);
+  padding: 32px 36px 30px;
+  border: 1px solid rgba(255,255,255,.86);
+  border-radius: 18px;
+  background: rgba(255,255,255,.94);
+  box-shadow: 0 22px 64px rgba(35,69,93,.16);
+  backdrop-filter: blur(10px);
+}
+.sign-in-brand {
+  margin-bottom: 27px;
+  color: #27374a;
+  font-size: 14px;
+}
+.sign-in-brand img { width: 29px; height: 32px; }
+.sign-in-content {
+  align-self: auto;
+  justify-self: stretch;
+  width: 100%;
+  padding: 0;
+}
+.sign-in-content h1 {
+  margin-bottom: 24px;
+  color: #172638;
+  font-size: 27px;
+  letter-spacing: -.04em;
+}
+.sign-in form { gap: 17px; }
+.sign-in .field label { color: #27374a; font-size: 14px; }
+.sign-in .field input {
+  min-height: 46px;
+  border-color: #d6dce2;
+  border-radius: 10px;
+  background: #fff;
+}
+.sign-in .btn-primary {
+  min-height: 46px;
+  margin-top: 2px;
+  border-radius: 9px;
+  background: #a91922;
+  border-color: #a91922;
+}
+.sign-in .btn-primary:hover { background: #89141c; border-color: #89141c; }
+.sign-in-help { margin-top: 22px; padding-top: 16px; }
+
+@media (max-width: 850px) {
+  .sign-in {
+    min-height: 100svh;
+    grid-template-columns: 1fr;
+    justify-items: center;
+    padding: 24px;
+  }
+  .sign-in-visual { display: block; }
+  .sign-in-visual img { object-position: 28% center; }
+  .sign-in-visual::after {
+    background: linear-gradient(90deg, rgba(255,255,255,.03), rgba(255,255,255,.42));
+  }
+  .sign-in-main { width: min(100%, 430px); padding: 30px; }
+}
+@media (max-width: 520px) {
+  .sign-in { padding: 16px; }
+  .sign-in-visual img { object-position: 25% center; }
+  .sign-in-visual::after { background: rgba(255,255,255,.35); }
+  .sign-in-main { padding: 24px 22px; border-radius: 15px; }
+  .sign-in-brand { margin-bottom: 22px; }
+  .sign-in-content h1 { font-size: 24px; margin-bottom: 20px; }
+}
