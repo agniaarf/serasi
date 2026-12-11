@@ -3,6 +3,7 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 
 @source "../site/app.js";
+@source not "../site/vendor";
 
 @theme {
   --color-serasi-paper: #f5f6f3;

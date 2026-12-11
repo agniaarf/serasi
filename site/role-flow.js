@@ -51,29 +51,52 @@ function roleFlowPage(){
     <div class="flow-section-heading"><div><h2>Tugas yang dapat dilakukan</h2><p>Pilih tindakan untuk masuk ke antrean atau ruang kerja terkait.</p></div></div><section class="flow-actions-grid">${actionHtml}</section>`;
 }
 const serasiOriginalRenderPage=renderPage;
-renderPage=function(){return page==='Alur Layanan'?roleFlowPage():serasiOriginalRenderPage()};function serasiInvoiceNumber(ticket){return `INV-${ticket.id.replace(/^SER-/,'')}`}
-function serasiFindClaimReference(reference){
-  const ref=String(reference||'').trim().toUpperCase();
-  const ticketId=ref.startsWith('INV-')?`SER-${ref.slice(4)}`:ref;
-  const claim=S.claims.find(c=>String(c.id).toUpperCase()===ref);
-  const ticket=claim?S.tickets.find(t=>t.id===claim.ticket):S.tickets.find(t=>t.id.toUpperCase()===ticketId||t.warranty?.id?.toUpperCase()===ref);
-  return {claim,ticket};
+renderPage=function(){return page==='Alur Layanan'?roleFlowPage():serasiOriginalRenderPage()};
+
+function serasiWarrantyClaimBlock(ticket) {
+  if (!ticket.warranty || !ticket.handover || ticket.status !== 'Completed') {
+    const message = ticket.status === 'Completed'
+      ? 'Layanan ini tidak memiliki garansi servis.'
+      : 'QR klaim tersedia setelah perangkat lolos QC, pembayaran lunas, dan serah terima dikonfirmasi.';
+    return `<section class="invoice-claim invoice-claim-pending"><div class="invoice-claim-mark">${ic('shield')}</div><div><h3>Informasi garansi</h3><p>${message}</p></div></section>`;
+  }
+
+  const invoice = serasiInvoiceNumber(ticket);
+  const claimUrl = new URL(window.location.protocol === 'file:' ? 'https://agniaarf.github.io/serasi/' : window.location.href);
+  claimUrl.search = '';
+  claimUrl.hash = '';
+  claimUrl.searchParams.set('claim', '1');
+  claimUrl.searchParams.set('reference', invoice);
+  const qr = qrcode(0, 'M');
+  qr.addData(claimUrl.href);
+  qr.make();
+  const qrImage = 'data:image/svg+xml,' + encodeURIComponent(qr.createSvgTag({scalable: true}));
+
+  return `<section class="invoice-claim">
+    <a class="invoice-claim-qr" href="${esc(claimUrl.href)}" aria-label="Buka portal klaim untuk ${esc(invoice)}">
+      <img src="${qrImage}" alt="QR klaim garansi ${esc(invoice)}" width="144" height="144">
+    </a>
+    <div>
+      <h3>Pindai untuk ajukan klaim garansi</h3>
+      <p>Nomor invoice terisi saat portal dibuka. Masukkan nomor HP terdaftar untuk melanjutkan.</p>
+      <strong>${esc(invoice)}</strong>
+      <small>Garansi ${esc(ticket.warranty.id)} · berlaku sampai ${date(ticket.warranty.end)}</small>
+      <a class="btn btn-primary" href="${esc(claimUrl.href)}">Buka portal klaim</a>
+    </div>
+  </section>`;
 }
+
 invoiceView=function(t){
-  const claimUrl=`${window.location?.origin||'https://agniaarf.github.io'}${window.location?.pathname||'/serasi/'}?claim=1`;
-  const warrantyBlock=t.warranty?`<section class="invoice-claim"><img src="assets/qr-klaim.svg" alt="QR untuk membuka formulir klaim garansi SERASI"><div><span class="eyebrow">LAYANAN SETELAH SERVIS</span><h3>Ajukan klaim garansi</h3><p>Pindai QR, masukkan nomor invoice ini dan nomor HP yang tercatat. Petugas akan memeriksa bukti serta riwayat servis.</p><strong>${serasiInvoiceNumber(t)}</strong><small>Garansi ${esc(t.warranty.id)} · berlaku sampai ${date(t.warranty.end)}</small><a class="btn btn-primary" href="${esc(claimUrl)}" target="_blank" rel="noopener">Buka formulir klaim</a></div></section>`:`<section class="invoice-claim invoice-claim-pending"><div class="invoice-claim-mark">${ic('shield')}</div><div><h3>Informasi garansi</h3><p>QR klaim akan tersedia setelah perangkat lolos QC, pembayaran lunas, dan serah terima dikonfirmasi.</p></div></section>`;
-  return `<div class="invoice"><div class="invoice-head"><div><div class="invoice-logo">SERASI</div><div class="sub-cell">Servis · Garansi · Elektronik</div></div><div style="text-align:right"><h2>TAGIHAN</h2><div class="sub-cell">${serasiInvoiceNumber(t)} · ${date(t.received)}</div></div></div><div class="kv-grid invoice-meta"><div><div class="kv-label">Ditagihkan kepada</div><div class="kv-value">${esc(t.customer)}<br>${esc(t.phone)}<br>${esc(t.email)}</div></div><div><div class="kv-label">Tiket servis</div><div class="kv-value">${t.id}<br>${esc(t.brand)} ${esc(t.model)} · ${esc(t.serial)}</div></div></div><div class="invoice-lines"><div class="mini-stat"><span>Biaya jasa · ${esc(t.recommendation||'Pekerjaan servis')}</span><strong>${money(t.labor)}</strong></div>${(t.parts||[]).map(p=>`<div class="mini-stat"><span>${esc(p.name)} × ${p.qty}</span><strong>${money(p.qty*p.price)}</strong></div>`).join('')}</div><div class="mini-stat invoice-total-line"><strong>Total estimasi</strong><strong>${money(t.estimate)}</strong></div><div class="invoice-total"><span>Sudah dibayar: <strong>${money(t.payment)}</strong></span><span>Sisa tagihan: <strong>${money(Math.max(0,t.estimate-t.payment))}</strong></span></div><div class="alert">Biaya akhir mengikuti rincian estimasi pada tiket servis. Status pembayaran: ${translateText(t.paymentStatus)}.</div>${warrantyBlock}<div class="actions invoice-actions"><button class="btn" data-action="print">Cetak tagihan</button>${role==='Admin'?btn('Catat pembayaran','go-payment','btn-primary',`data-ticket-id="${t.id}"`):''}</div></div>`;
+  if (!t) return heading('Tagihan tidak ditemukan', 'Pilih tiket untuk melihat tagihan.');
+  const warrantyBlock = serasiWarrantyClaimBlock(t);
+  return `<div class="invoice"><div class="invoice-head"><div><div class="invoice-logo">SERASI</div><div class="sub-cell">Servis · Garansi · Elektronik</div></div><div style="text-align:right"><h2>TAGIHAN</h2><div class="sub-cell">${serasiInvoiceNumber(t)} · ${date(t.received)}</div></div></div><div class="kv-grid invoice-meta"><div><div class="kv-label">Ditagihkan kepada</div><div class="kv-value">${esc(t.customer)}<br>${esc(t.phone)}<br>${esc(t.email)}</div></div><div><div class="kv-label">Tiket servis</div><div class="kv-value">${t.id}<br>${esc(t.brand)} ${esc(t.model)} · ${esc(t.serial)}</div></div></div><div class="invoice-lines"><div class="mini-stat"><span>Biaya jasa · ${esc(t.recommendation||'Pekerjaan servis')}</span><strong>${money(t.labor)}</strong></div>${(t.parts||[]).map(p=>`<div class="mini-stat"><span>${esc(p.name)} × ${p.qty}</span><strong>${money(p.qty*p.price)}</strong></div>`).join('')}</div><div class="mini-stat invoice-total-line"><strong>Total estimasi</strong><strong>${money(t.estimate)}</strong></div><div class="invoice-total"><span>Sudah dibayar: <strong>${money(t.payment)}</strong></span><span>Sisa tagihan: <strong>${money(Math.max(0,t.estimate-t.payment))}</strong></span></div><div class="alert">Biaya akhir mengikuti rincian estimasi pada tiket servis. Status pembayaran: ${translateText(t.paymentStatus)}.</div>${warrantyBlock}<div class="actions invoice-actions"><button class="btn" data-action="print">Cetak tagihan</button>${role==='Admin'&&t.qc?.passed&&t.payment<t.estimate?btn('Catat pembayaran','go-payment','btn-primary',`data-ticket-id="${t.id}"`):''}</div></div>`;
 };
-const serasiOriginalClaimPage=publicClaimPage;
-publicClaimPage=function(){return serasiOriginalClaimPage().replace('Nomor garansi atau nomor klaim *','Nomor invoice, tiket, garansi, atau klaim *').replace('Contoh: WR-2026-005','Contoh: INV-2026-005 atau WR-2026-005').replace('Gunakan nomor garansi atau klaim dan nomor HP yang tercatat untuk melanjutkan.','Masukkan nomor invoice, tiket, garansi, atau klaim serta nomor HP yang tercatat.')};
-function serasiClaimReferenceCapture(event){
-  const form=event.target;if(form?.id!=='public-claim-lookup')return;
-  const input=form.elements?.reference;if(!input)return;
-  const ref=input.value.trim().toUpperCase(),resolved=serasiFindClaimReference(ref);
-  if(!resolved.ticket&&!resolved.claim)return;
-  if(resolved.ticket&&!resolved.claim&&!resolved.ticket.warranty){event.preventDefault();event.stopImmediatePropagation();notify('Garansi belum aktif. Pengajuan klaim tersedia setelah serah terima perangkat.');return}
-  input.value=resolved.claim?resolved.claim.id:resolved.ticket.warranty.id;
+const claimQuery = new URLSearchParams(window.location.search);
+if (claimQuery.get('claim') === '1') {
+  const reference = (claimQuery.get('reference') || '').trim().toUpperCase();
+  if (/^INV-\d{4}-\d{3,}$/.test(reference)) publicClaimReference = reference;
+  logged = false;
+  publicClaimView = true;
+  publicClaimStage = 'lookup';
 }
-document.addEventListener('submit',serasiClaimReferenceCapture,true);
-if(new URLSearchParams(window.location?.search||'').get('claim')==='1'){logged=false;publicClaimView=true;publicClaimStage='lookup';publicClaimTarget=null;publicClaimReceipt=null}
-if(logged||publicClaimView)render();
+if (logged || publicClaimView) render();

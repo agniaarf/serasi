@@ -137,20 +137,34 @@ render=function(){
 
 function serasiUpdateDiagnosisPart(){
  const select=document.getElementById('diagnosis-inventory'),item=select&&S.inventory.find(x=>x.id===select.value),price=document.getElementById('diagnosis-part-price'),qty=document.getElementById('diagnosis-part-qty'),note=document.getElementById('diagnosis-stock-note');
- if(price)price.value=item?money(item.unitPrice):'—';if(qty){qty.disabled=!item;if(item){qty.max=String(Math.max(1,Number(item.onHand)||1));qty.value=Math.max(1,Number(qty.value)||1)}}if(note)note.textContent=item?`Stok tersedia ${Number(item.onHand)||0} unit · harga acuan ${money(item.unitPrice)}`:'Pilih komponen dari master persediaan.';
+ if(price)price.value=item?money(item.unitPrice):'—';
+ if(qty)qty.disabled=!item;
+ if(note){
+  const available=Number(item?.onHand)||0;
+  const needed=Number(qty?.value)||1;
+  const stockNote=available<needed?' · Jika estimasi disetujui, tiket menunggu stok masuk.':'';
+  note.textContent=item?`Stok tersedia ${available} unit · harga acuan ${money(item.unitPrice)}${stockNote}`:'Pilih komponen dari master persediaan.';
+ }
 }
 showDiagnosis=function(ticket){
  const service=serasiService(ticket.serviceId),parts=S.inventory||[];
  const current=ticket.parts?.[0],preferred=current?.inventoryId||ticket.recommendedInventoryId||service?.inventoryId||'';
  const selected=parts.find(x=>x.id===preferred)||parts.find(x=>x.name.toLowerCase()===String(current?.name||'').toLowerCase());
  const qcChecks=service?.checks?.length?service.checks:(S.systemSettings.qcChecks?.[ticket.category]||S.systemSettings.qcChecks?.Umum||[]);
- openModal('Diagnosis teknisi',`<div class="alert">${esc(ticket.id)} · ${esc(ticket.brand)} ${esc(ticket.model)}<br><strong>Keluhan:</strong> ${esc(ticket.complaint)}${service?`<br><strong>Jenis servis awal:</strong> ${esc(service.name)} · ${service.durationHours} jam · garansi ${service.warrantyDays} hari`:''}</div><form id="diagnosis-form" data-ticket-id="${esc(ticket.id)}"><div class="form-grid"><div class="field full"><label>Penyebab yang dicurigai *</label><textarea name="diagnosis" required>${esc(ticket.diagnosis||'')}</textarea></div><div class="field full"><label>Temuan pemeriksaan *</label><textarea name="findings" required>${esc(ticket.findings||'')}</textarea></div><div class="field full"><label>Rekomendasi perbaikan *</label><textarea name="recommendation" required>${esc(ticket.recommendation||service?.name||'')}</textarea></div><div class="field"><label>Suku cadang dari persediaan</label><select class="serasi-select" name="inventoryId" id="diagnosis-inventory"><option value="">Tidak perlu komponen</option>${parts.map(x=>`<option value="${esc(x.id)}" ${selected?.id===x.id?'selected':''}>${esc(x.name)} · ${esc(x.sku)} · stok ${Number(x.onHand)||0}</option>`).join('')}</select><small class="sub-cell" id="diagnosis-stock-note">${selected?`Stok tersedia ${Number(selected.onHand)||0} unit`: 'Pilih komponen dari master persediaan.'}</small></div><div class="field"><label>Harga acuan komponen</label><input id="diagnosis-part-price" value="${selected?money(selected.unitPrice):'—'}" readonly aria-readonly="true"></div><div class="field"><label>Jumlah komponen</label><input name="partQty" id="diagnosis-part-qty" type="number" min="1" max="${selected?Math.max(1,Number(selected.onHand)||1):''}" value="${selected?Number(current?.qty)||1:1}" ${selected?'':'disabled'}></div><div class="field"><label>Tarif jasa standar (Rp) *</label><input name="labor" type="number" min="0" required value="${Number(ticket.labor)||Number(service?.laborPrice)||0}"></div><div class="field"><label>Durasi (jam) *</label><input name="durationHours" type="number" min="1" required value="${Number(ticket.serviceDurationHours)||Number(service?.durationHours)||24}"></div><div class="field full"><small class="sub-cell">Checklist QC yang akan dipakai: ${qcChecks.map(esc).join(' · ')||'template kategori umum'}</small></div></div></form>`,`<button class="btn btn-primary" data-action="save-diagnosis">Simpan diagnosis untuk estimasi</button>`);
+ openModal('Diagnosis teknisi',`<div class="alert">${esc(ticket.id)} · ${esc(ticket.brand)} ${esc(ticket.model)}<br><strong>Keluhan:</strong> ${esc(ticket.complaint)}${service?`<br><strong>Jenis servis awal:</strong> ${esc(service.name)} · ${service.durationHours} jam · garansi ${service.warrantyDays} hari`:''}</div><form id="diagnosis-form" data-ticket-id="${esc(ticket.id)}"><div class="form-grid"><div class="field full"><label>Penyebab yang dicurigai *</label><textarea name="diagnosis" required>${esc(ticket.diagnosis||'')}</textarea></div><div class="field full"><label>Temuan pemeriksaan *</label><textarea name="findings" required>${esc(ticket.findings||'')}</textarea></div><div class="field full"><label>Rekomendasi perbaikan *</label><textarea name="recommendation" required>${esc(ticket.recommendation||service?.name||'')}</textarea></div><div class="field"><label>Suku cadang dari persediaan</label><select class="serasi-select" name="inventoryId" id="diagnosis-inventory"><option value="">Tidak perlu komponen</option>${parts.map(x=>`<option value="${esc(x.id)}" ${selected?.id===x.id?'selected':''}>${esc(x.name)} · ${esc(x.sku)} · stok ${Number(x.onHand)||0}</option>`).join('')}</select><small class="sub-cell" id="diagnosis-stock-note">${selected?`Stok tersedia ${Number(selected.onHand)||0} unit`: 'Pilih komponen dari master persediaan.'}</small></div><div class="field"><label>Harga acuan komponen</label><input id="diagnosis-part-price" value="${selected?money(selected.unitPrice):'—'}" readonly aria-readonly="true"></div><div class="field"><label>Jumlah komponen</label><input name="partQty" id="diagnosis-part-qty" type="number" min="1" step="1" required value="${selected?Number(current?.qty)||1:1}" ${selected?'':'disabled'}></div><div class="field"><label>Tarif jasa standar (Rp) *</label><input name="labor" type="number" min="0" required value="${Number(ticket.labor)||Number(service?.laborPrice)||0}"></div><div class="field"><label>Durasi (jam) *</label><input name="durationHours" type="number" min="1" required value="${Number(ticket.serviceDurationHours)||Number(service?.durationHours)||24}"></div><div class="field full"><small class="sub-cell">Checklist QC yang akan dipakai: ${qcChecks.map(esc).join(' · ')||'template kategori umum'}</small></div></div></form>`,`<button class="btn btn-primary" data-action="save-diagnosis">Simpan diagnosis untuk estimasi</button>`);
+ serasiUpdateDiagnosisPart();
 };
+document.addEventListener('input',event=>{if(event.target.id==='diagnosis-part-qty')serasiUpdateDiagnosisPart()});
 function serasiSaveDiagnosis(element){
  const form=document.getElementById('diagnosis-form');if(role!=='Technician'||!form||!form.reportValidity())return;
  const ticket=byId(form.dataset.ticketId);if(ticket?.tech!==USERS.Technician||!['Received','Under Inspection'].includes(ticket.status)){notify('Tiket ini tidak tersedia untuk diagnosis.');return}
- const values=Object.fromEntries(new FormData(form).entries()),item=values.inventoryId?S.inventory.find(x=>x.id===values.inventoryId):null,qty=item?Number(values.partQty)||1:0;
- if(item&&qty>Number(item.onHand)){notify('Jumlah komponen melebihi stok yang tersedia.');return}
+ const values=Object.fromEntries(new FormData(form).entries());
+ const item=values.inventoryId?S.inventory.find(x=>x.id===values.inventoryId):null;
+ const qty=item?Number(values.partQty):0;
+ if(values.inventoryId&&(!item||!Number.isSafeInteger(qty)||qty<1)){
+  notify('Pilih komponen dan isi jumlah dalam satuan utuh.');
+  return;
+ }
  const service=serasiService(ticket.serviceId);ticket.diagnosis=String(values.diagnosis).trim();ticket.findings=String(values.findings).trim();ticket.recommendation=String(values.recommendation).trim();ticket.labor=Number(values.labor)||0;ticket.serviceDurationHours=Number(values.durationHours)||24;ticket.diagnosisDuration=Math.ceil(ticket.serviceDurationHours/24);ticket.parts=item?[{inventoryId:item.id,name:item.name,qty,price:Number(item.unitPrice)||0}]:[];ticket.estimate=ticket.labor+ticket.parts.reduce((sum,p)=>sum+p.qty*p.price,0);ticket.stockRequirement=ticket.parts.map(p=>({inventoryId:p.inventoryId,name:p.name,qty:p.qty}));ticket.serviceWarrantyDays=service?Number(service.warrantyDays):Number(ticket.serviceWarrantyDays)||30;ticket.status='Awaiting Estimate';addLog(ticket,'Diagnosis tersimpan; tarif dan komponen dicocokkan dengan master');document.getElementById('modal-root')?.remove();save();notify(`Diagnosis tersimpan. Estimasi ${money(ticket.estimate)} menunggu pencatatan Admin.`);render();
 }
 function serasiUpdateRepairPart(){
@@ -185,6 +199,7 @@ function serasiSaveQc(action){
  const failed=checks.filter(x=>x.result==='failed');
  if(action==='pass-qc'&&(failed.length||checks.some(x=>x.result!=='passed'))){notify('Untuk meluluskan QC, semua pemeriksaan harus berstatus Lulus.');return}
  if(action==='fail-qc'&&!failed.length){notify('Pilih minimal satu pemeriksaan Gagal sebelum mengembalikan tiket.');return}
+ if(action==='fail-qc'&&!String(values.notes||'').trim()){notify('Isi alasan pengembalian tiket ke teknisi.');return}
  const passed=action==='pass-qc';ticket.qc={passed,date:D(0),by:USERS[role],notes:String(values.notes||'').trim(),checks};
  const job=ticket.repairJobs?.at(-1);if(job){job.status=passed?'passed_qc':'returned_to_technician';job.qcNotes=ticket.qc.notes;job.qcChecks=structuredClone(checks);job.completed=D(0)}
  ticket.status=passed?'Ready for Collection':'QC Failed';
@@ -199,14 +214,13 @@ function serasiCompleteHandover(){
  if(values.confirmed!=='on'){notify('Konfirmasi penerimaan perangkat wajib dicatat.');return}
  ticket.status='Completed';ticket.handover=D(0);ticket.ack=String(values.ack||'').trim();
  const service=serasiService(ticket.serviceId),days=Number(ticket.serviceWarrantyDays??service?.warrantyDays??90);
- if(days>0){const last=Math.max(0,...S.tickets.map(x=>x.warranty?.id?.startsWith('WR-2026-')?Number(x.warranty.id.split('-').at(-1)):0));ticket.warranty={id:`WR-2026-${String(last+1).padStart(3,'0')}`,start:D(0),end:D(days),coverage:service?.name||'Garansi pengerjaan pada komponen dan jasa yang diperbaiki'};}
+ if(days>0){ticket.warranty={id:nextSerasiWarrantyId(),start:D(0),end:D(days),coverage:service?.name||'Garansi pengerjaan pada komponen dan jasa yang diperbaiki'};}
  else ticket.warranty=null;
  if(ticket.warrantyOrigin){const claim=S.claims.find(x=>x.id===ticket.warrantyOrigin);if(claim){claim.status='Resolved';claim.resolved=D(0)}}
  addLog(ticket,`Serah terima dikonfirmasi${ticket.warranty?`; garansi ${ticket.warranty.id} aktif ${days} hari`: '; tanpa garansi sesuai master servis'}`);
- if(ticket.readyNotice){ticket.readyNotice.status='Copied to service channel'}
  document.getElementById('modal-root')?.remove();save();
- const warrantyHtml=ticket.warranty?`<div class="mini-stat"><span>Garansi</span><strong>${ticket.warranty.id} · ${date(ticket.warranty.start)} – ${date(ticket.warranty.end)}</strong></div>`:'<div class="alert">Master servis tidak menetapkan garansi untuk pekerjaan ini.</div>';
- openModal('Serah terima tersimpan',`<div class="invoice-head"><div><div class="invoice-logo">SERASI</div><div class="sub-cell">Bukti serah terima perangkat</div></div><div style="text-align:right"><strong>${esc(ticket.id)}</strong><div class="sub-cell">${date(ticket.handover)}</div></div></div><p><strong>${esc(ticket.customer)}</strong> menerima ${esc(ticket.brand)} ${esc(ticket.model)} atas nama ${esc(ticket.ack)}.</p><div class="mini-stat"><span>Ringkasan servis</span><strong>${esc(ticket.repairNotes||ticket.recommendation)}</strong></div>${warrantyHtml}<div class="mini-stat"><span>Pembayaran</span><strong>Lunas · ${money(ticket.payment)}</strong></div>`,'<button class="btn btn-primary" data-action="close-modal">Selesai</button>');render();
+ const warrantyHtml=serasiWarrantyClaimBlock(ticket);
+ openModal('Serah terima tersimpan',`<div class="invoice-head"><div><div class="invoice-logo">SERASI</div><div class="sub-cell">Bukti serah terima perangkat</div></div><div style="text-align:right"><strong>${esc(ticket.id)}</strong><div class="sub-cell">${date(ticket.handover)}</div></div></div><p><strong>${esc(ticket.customer)}</strong> menerima ${esc(ticket.brand)} ${esc(ticket.model)} atas nama ${esc(ticket.ack)}.</p><div class="mini-stat"><span>Ringkasan servis</span><strong>${esc(ticket.repairNotes||ticket.recommendation)}</strong></div><div class="mini-stat"><span>Pembayaran</span><strong>Lunas · ${money(ticket.payment)}</strong></div>${warrantyHtml}`,'<button class="btn btn-primary" data-action="close-modal">Selesai</button>');render();
 }
 
 const serasiE2EOriginalClickAction=clickAction;
@@ -292,13 +306,25 @@ const serasiEstimateUrl=()=>`${location.origin}${location.pathname}?estimate=1`;
 function serasiEstimatePortal(){
  const ticket=serasiEstimateTarget&&S.tickets.find(x=>x.id===serasiEstimateTarget);
  if(!ticket)return `<main class="public-claim-shell"><section class="public-claim-card"><span class="eyebrow">PORTAL PELANGGAN</span><h1>Tinjau estimasi servis</h1><p>Masukkan nomor tiket atau invoice dan nomor HP yang tercatat untuk melihat diagnosis serta rincian biaya.</p><form id="estimate-lookup-form" onsubmit="return serasiSubmitEstimateLookup(event)"><div class="field"><label>Nomor tiket / invoice *</label><input name="reference" required placeholder="SER-2026-015 atau INV-2026-015"></div><div class="field"><label>Nomor HP terdaftar *</label><input name="phone" type="tel" required placeholder="08xx-xxxx-xxxx"></div><button class="btn btn-primary" type="submit">Lihat estimasi</button></form></section></main>`;
- if(ticket.status!=='Awaiting Customer Approval')return `<main class="public-claim-shell"><section class="public-claim-card"><span class="eyebrow">PORTAL PELANGGAN · ${esc(ticket.id)}</span><h1>Estimasi tidak menunggu keputusan</h1><p>Status tiket saat ini: ${esc(translateText(ticket.status))}. Silakan hubungi pusat servis jika perlu bantuan.</p><button class="btn" data-action="estimate-portal-back">Kembali</button></section></main>`;
+ if(ticket.status!=='Awaiting Customer Approval'){
+  const approved=ticket.decision==='Approved';
+  const title=approved?'Estimasi disetujui':ticket.decision==='Rejected'?'Estimasi ditolak':'Estimasi tidak menunggu keputusan';
+  const detail=ticket.status==='Awaiting Parts'
+   ? 'Pusat servis menunggu komponen sebelum perbaikan dimulai.'
+   : approved ? 'Pusat servis akan melanjutkan servis sesuai estimasi.'
+   : ticket.decision==='Rejected' ? 'Pusat servis akan menghubungi Anda untuk tindak lanjut.'
+   : 'Hubungi pusat servis jika perlu bantuan.';
+  return `<main class="public-claim-shell"><section class="public-claim-card">
+   <span class="eyebrow">ESTIMASI · ${esc(ticket.id)}</span><h1>${title}</h1><p class="muted">${detail}</p>
+   <div class="public-claim-actions"><button class="btn" data-action="estimate-portal-exit">Kembali ke masuk</button></div>
+  </section></main>`;
+ }
  return `<main class="public-claim-shell"><section class="public-claim-card"><span class="eyebrow">PORTAL PELANGGAN · ${esc(ticket.id)}</span><h1>Persetujuan estimasi servis</h1><p>Periksa diagnosis dan rincian biaya. Pekerjaan baru dimulai setelah persetujuan Anda.</p><div class="mini-stat"><span>Perangkat</span><strong>${esc(ticket.brand)} ${esc(ticket.model)} · ${esc(ticket.category)}</strong></div><div class="mini-stat"><span>Diagnosis</span><strong>${esc(ticket.findings||ticket.diagnosis)}</strong></div><div class="mini-stat"><span>Rencana perbaikan</span><strong>${esc(ticket.recommendation)}</strong></div><div class="mini-stat"><span>Biaya jasa</span><strong>${money(ticket.labor)}</strong></div>${(ticket.parts||[]).map(p=>`<div class="mini-stat"><span>${esc(p.name)} × ${Number(p.qty)||1}</span><strong>${money((Number(p.price)||0)*(Number(p.qty)||1))}</strong></div>`).join('')}<div class="mini-stat"><span>Target indikatif</span><strong>${esc(ticket.etaDays||ticket.serviceDurationHours||1)} ${ticket.etaDays?'hari':'jam'}${ticket.etaReason?` · ${esc(ticket.etaReason)}`:''}</strong></div><div class="mini-stat invoice-total-line"><strong>Total estimasi</strong><strong>${money(ticket.estimate)}</strong></div><form id="estimate-decision-form" data-ticket-id="${esc(ticket.id)}"><div class="field"><label>Catatan (wajib jika tidak menyetujui)</label><textarea name="reason" rows="3" placeholder="Sampaikan pertanyaan atau alasan penolakan"></textarea></div><div class="actions"><button class="btn btn-danger" type="button" data-action="reject-estimate-public">Tidak menyetujui</button><button class="btn btn-primary" type="button" data-action="approve-estimate-public">Setujui estimasi</button></div></form><small class="sub-cell">Tautan uji ini berjalan pada browser/perangkat yang sama karena prototipe menyimpan data di penyimpanan lokal.</small></section></main>`;
 }
 if(new URLSearchParams(location.search).get('estimate')==='1'){logged=false;serasiPublicEstimateView=true;serasiEstimateTarget=''}
 function serasiSubmitEstimateLookup(event){
  event.preventDefault();
- const values=Object.fromEntries(new FormData(event.currentTarget).entries()),ref=String(values.reference||'').trim().toUpperCase(),id=ref.startsWith('INV-')?`SER-${ref.slice(4)}`:ref,phone=String(values.phone||'').replace(/\D/g,''),match=S.tickets.find(t=>(t.id===id||t.warranty?.id===ref)&&String(t.phone||'').replace(/\D/g,'')===phone);
+ const values=Object.fromEntries(new FormData(event.currentTarget).entries()),ref=String(values.reference||'').trim().toUpperCase(),id=ref.replace(/^INV-/,'SER-'),match=S.tickets.find(t=>t.id===id&&claimPhoneMatches(t,values.phone));
  if(!match){notify('Nomor tiket/invoice atau HP tidak cocok.');return false}
  if(match.status!=='Awaiting Customer Approval'){notify('Estimasi tiket ini tidak sedang menunggu keputusan.');return false}
  serasiEstimateTarget=match.id;render();return false;
@@ -322,6 +348,15 @@ clickAction=function(action,element){
   save();notify(action==='approve-estimate-public'?'Persetujuan tersimpan. Admin dapat mengatur stok dan jadwal.':'Keputusan pelanggan tersimpan. Admin dapat mengatur pengembalian.');render();return;
  }
  if(action==='estimate-portal-back'){serasiEstimateTarget='';render();return}
+ if(action==='estimate-portal-exit'){
+  const url=new URL(location.href);
+  url.searchParams.delete('estimate');
+  history.replaceState(null,'',url.href);
+  serasiEstimateTarget='';
+  serasiPublicEstimateView=false;
+  render();
+  return;
+ }
  if(action==='copy-estimate-message'){
   const ticket=S.tickets.find(x=>x.id===element.dataset.ticketId),text=document.getElementById('serasi-estimate-message')?.value;if(!ticket||!text)return;const write=navigator.clipboard?.writeText?.(text);if(!write){notify('Clipboard tidak tersedia; pilih teks lalu salin manual.');return}write.then(()=>{ticket.estimateMessage.status='Disalin';ticket.estimateMessage.copiedAt=D(0);addLog(ticket,'Tautan persetujuan dan draf estimasi disalin untuk kanal layanan');save();notify('Pesan tersalin untuk dikirim manual.');render()}).catch(()=>notify('Pilih teks pesan lalu salin secara manual.'));return;
  }

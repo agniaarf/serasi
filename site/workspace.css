@@ -604,3 +604,42 @@ body { font-size: 15px; }
 .shell .sidebar :is(.nav-item, .nav-group summary):focus-visible { outline-color: #fff; }
 .sign-in-brand, .sign-in-content h1, .public-claim-page > header strong { color: var(--workspace-accent); }
 .public-claim-page > header { box-shadow: inset 0 3px var(--workspace-olive); }
+
+.invoice-claim-qr {
+  display: block;
+  width: 144px;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+.invoice-claim-qr img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+.invoice-claim-qr:focus-visible {
+  outline: 2px solid var(--workspace-accent);
+  outline-offset: 3px;
+}
+.invoice-claim .btn { text-decoration: none; }
+.public-claim-shell {
+  width: min(100%, 620px);
+  margin: 0 auto;
+  padding: clamp(16px, 5vw, 54px) 18px;
+}
+.public-claim-shell .public-claim-card > .eyebrow { display: block; }
+.public-claim-shell .public-claim-card .actions { margin-block: 16px; }
+.claim-lookup-error {
+  margin: 0;
+  color: var(--workspace-accent);
+  font-size: 13px;
+  line-height: 1.5;
+}
+@media (max-width: 620px) {
+  .invoice-claim-qr { margin-inline: auto; }
+}
+@media print {
+  .invoice-claim .btn { display: none; }
+}

@@ -18,6 +18,16 @@ Akun internal memakai kata sandi `serasi2026`:
 
 Pelanggan tidak memiliki akun internal. Prototype menampilkan portal estimasi dan klaim berbasis referensi tiket/invoice serta nomor HP. Portal ini hanya demonstrasi lokal dan belum memverifikasi identitas secara aman. Data perubahan tersimpan pada browser masing-masing, bukan disinkronkan.
 
+## Coba klaim dari invoice Bian Christopher
+
+1. Masuk sebagai Admin, buka **Pembayaran**, cari **Bian Christopher**, lalu pilih **Lihat tagihan**. Invoice contoh `INV-2026-015` untuk ASUS VivoBook 14 sudah lunas dan memiliki garansi 30 hari. Jika nomor itu sudah dipakai di data lama, SERASI memberi invoice contoh nomor berikutnya.
+2. Pindai QR atau klik gambarnya. Portal mengisi nomor invoice, lalu meminta nomor HP demo `0812-0000-0015`.
+3. Periksa garansi, isi keluhan dengan tanggal tujuh hari setelah serah terima, tinjau, lalu kirim. Gunakan nomor klaim yang muncul untuk melacak status. Untuk meninjau klaim sebagai Admin, masuk lagi di peramban yang sama.
+
+Untuk mencoba alur dari awal, buat tiket servis baru untuk Bian. Pilih **Pembersihan pendingin & pasta termal** dengan tarif jasa Rp250.000 dan satu pasta termal Rp85.000. Invoice baru mendapat QR setelah QC lolos, pembayaran lunas, dan serah terima.
+
+Jika QR dipindai dari perangkat lain, peramban tersebut memakai data demonya sendiri. Invoice contoh tersedia pada setiap peramban di versi yang sama. Tiket atau klaim baru yang dibuat pada perangkat pertama tidak ikut tersinkronisasi.
+
 ## Alur layanan
 
 1. Pelanggan konsultasi dan menyepakati layanan awal secara lisan.
