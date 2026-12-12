@@ -18,7 +18,9 @@ function render() {
   const fotos = d.lampiranBukti.filter(l => l.tiketId === t.id);
   const logs = d.log.filter(l => l.tiketId === t.id);
   const gar = d.garansi.find(g => g.tiketId === t.id);
-  const canPayQris = !inv && t.persetujuan === 'Disetujui' && calc.total > 0 && ['Pengerjaan', 'Siap QC', 'Selesai'].includes(t.status);
+  // QRIS is offered only after QC passes, while the completed ticket is awaiting payment.
+  // Handover follows payment, so a ticket already handed over will have an invoice and is hidden above.
+  const canPayQris = !inv && t.persetujuan === 'Disetujui' && calc.total > 0 && t.status === 'Selesai';
 
   root.innerHTML = `
     <div class="mobile-head">
