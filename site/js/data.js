@@ -355,6 +355,35 @@ function buatTiket({ nama, hp, merek, model, kategoriPerangkat, imei, kategoriId
   return tiket;
 }
 
+function submitRating(token, rating, ulasan = '') {
+  const d = T();
+  const tk = d.tiket.find(t => t.token === String(token || '').trim());
+  if (!tk) throw new Error('Tiket tidak ditemukan.');
+  if (tk.status !== 'Diserahkan') throw new Error('Penilaian hanya tersedia setelah unit diserahkan.');
+
+  const nilai = Number(rating);
+  if (!Number.isInteger(nilai) || nilai < 1 || nilai > 5) throw new Error('Pilih rating antara 1 sampai 5 bintang.');
+
+  let feedback = d.feedback.find(f => f.tiketId === tk.id);
+  if (feedback) {
+    feedback.rating = nilai;
+    feedback.ulasan = String(ulasan || '').trim();
+    feedback.tanggalSubmit = iso().slice(0, 10);
+  } else {
+    feedback = {
+      id: nextId(d.feedback),
+      tiketId: tk.id,
+      rating: nilai,
+      ulasan: String(ulasan || '').trim(),
+      tanggalSubmit: iso().slice(0, 10)
+    };
+    d.feedback.push(feedback);
+  }
+
+  DB.save();
+  return feedback;
+}
+
 function bayarTiket(tiketId, { metode, uangDiterima, userId }) {
   const d = T(); const tk = by(d.tiket, tiketId);
   const invCalc = hitungInvoice(tiketView(tk));
