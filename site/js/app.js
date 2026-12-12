@@ -305,6 +305,15 @@ function mountShell({ role, active, title, subtitle = '', render }) {
   tick(); setInterval(tick, 30000);
 
   render($('#content'), user);
+
+  // Refresh an already-open cashier view when another tab changes ticket/payment data.
+  if (role === 'CS' && active === 'kasir') {
+    window.addEventListener('storage', e => {
+      if (e.key !== DB_KEY || !e.newValue) return;
+      DB.data = JSON.parse(e.newValue);
+      render($('#content'), user);
+    });
+  }
 }
 
 
