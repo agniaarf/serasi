@@ -158,7 +158,7 @@ mountShell({
 
                 ${t.status === 'Pengerjaan' ? `
                   <div style="display:flex;gap:10px;flex-wrap:wrap">
-                    <button type="button" class="btn" id="btn-ke-qc">Lolos ke QC</button>
+                    <button type="button" class="btn" id="btn-ke-qc">Kirim ke Antrean QC</button>
                     <button type="button" class="btn secondary" id="btn-tunggu-part">Tandai Menunggu Part</button>
                   </div>
                 ` : ''}
@@ -166,13 +166,6 @@ mountShell({
                 ${t.status === 'Menunggu Part' ? `
                   <div class="alert amber">Status saat ini: <b>Menunggu Part</b>. Klik tombol di bawah jika sparepart sudah tersedia.</div>
                   <button type="button" class="btn" id="btn-lanjut-pengerjaan">Lanjutkan Pengerjaan</button>
-                ` : ''}
-
-                ${t.status === 'QC' ? `
-                  <div style="display:flex;gap:10px;flex-wrap:wrap">
-                    <button type="button" class="btn" id="btn-ke-selesai">Lolos QC &amp; Selesai</button>
-                    <button type="button" class="btn secondary" id="btn-kembali-pengerjaan">Kembali ke Pengerjaan</button>
-                  </div>
                 ` : ''}
 
                 ${t.status === 'Selesai' ? `
@@ -409,8 +402,13 @@ mountShell({
       const btnQc = $('#btn-ke-qc');
       if (btnQc) {
         btnQc.onclick = () => {
-          updateStatusTeknisi(t.id, 'QC', user.id, 'Pengerjaan selesai, masuk tahap QC');
-          toast('Status diperbarui ke QC', 'green');
+          const current = by(T().tiket, t.id);
+          current.status = 'Siap QC';
+          current.returnQc = false;
+          addLog(t.id, user.id, 'Siap QC', 'Perbaikan selesai, dikirim kembali ke antrean inspeksi QC');
+          addAudit(user.id, 'KIRIM_QC', 'tiket_servis', `${current.kode} dikirim ke Antrean QC`);
+          DB.save();
+          toast('Unit dikirim kembali ke antrean QC', 'green');
           paint();
         };
       }
@@ -433,23 +431,6 @@ mountShell({
         };
       }
 
-      const btnSelesai = $('#btn-ke-selesai');
-      if (btnSelesai) {
-        btnSelesai.onclick = () => {
-          updateStatusTeknisi(t.id, 'Selesai', user.id, 'QC lolos, unit siap diambil');
-          toast('Unit selesai, notifikasi WhatsApp "Siap Diambil" telah dikirim', 'green');
-          paint();
-        };
-      }
-
-      const btnRework = $('#btn-kembali-pengerjaan');
-      if (btnRework) {
-        btnRework.onclick = () => {
-          updateStatusTeknisi(t.id, 'Pengerjaan', user.id, 'Dikembalikan ke pengerjaan dari QC');
-          toast('Dikembalikan ke tahap Pengerjaan');
-          paint();
-        };
-      }
     }
 
     paint();
