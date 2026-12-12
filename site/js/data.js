@@ -213,7 +213,26 @@ const DB = {
     if (!this.data) {
       const raw = localStorage.getItem(DB_KEY);
       this.data = raw ? JSON.parse(raw) : seed();
-      if (!raw) this.save();
+      let migrated = false;
+      if (raw) {
+        this.data.tiket.forEach(t => {
+          // Older technician flow saved QC as a separate status the QC queue did not read.
+          if (t.status === 'QC') {
+            t.status = 'Siap QC';
+            t.returnQc = false;
+            this.data.log.push({
+              id: nextId(this.data.log),
+              tiketId: t.id,
+              userId: null,
+              status: 'Siap QC',
+              ket: 'Status lama QC dipindahkan ke antrean inspeksi QC',
+              waktu: iso()
+            });
+            migrated = true;
+          }
+        });
+      }
+      if (!raw || migrated) this.save();
     }
     return this.data;
   },
